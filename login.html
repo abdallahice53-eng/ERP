@@ -1,0 +1,5 @@
+<!DOCTYPE html><html lang=ar dir=rtl><meta charset=utf-8><title>تسجيل الدخول</title><body><script src=config.js></script><script>
+skin();document.body.innerHTML=`<main style="max-width:380px;margin-top:10vh"><div class=box><h3>تسجيل الدخول</h3><label>الكود</label><input id=c autofocus><label>كلمة المرور</label><input id=p type=password><p><button class=btn onclick=go()>دخول</button></p></div></main>${FOOT}<div id=toast></div>`;
+$('p').addEventListener('keydown',e=>{if(e.key=='Enter')go()});
+async function go(){try{await Auth.login($('c').value.trim(),$('p').value);location='index.html'}catch(e){toast(e.message,1)}}
+</script></body></html>

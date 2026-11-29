@@ -1,0 +1,47 @@
+<!DOCTYPE html><html lang=ar dir=rtl><meta charset=utf-8><title>المخازن</title><body><script src=config.js></script><script>
+let S={};
+(async()=>{if(await boot('المخازن','wh.view'))load()})();
+const W=i=>S.wh.find(x=>x.id==i);
+async function load(){[S.wh,S.cat,S.it]=await Promise.all(['warehouses','categories','items'].map(t=>db.list(t)));SCR?SCR():draw()}
+const wst=w=>{const it=S.it.filter(i=>i.warehouse_id==w.id);return{n:it.length,c:S.cat.filter(c=>c.warehouse_id==w.id).length,cost:it.reduce((a,i)=>a+cval(i),0),pr:it.reduce((a,i)=>a+cprof(i),0)}};
+const catOpts=wid=>S.cat.filter(c=>!wid||c.warehouse_id==wid).map(c=>[c.id,W(c.warehouse_id)?.name+' / '+cname(S.cat,c.id)]);
+const tile=w=>{const s=wst(w);return `<div class=wc><h4>${esc(w.name)} <small>(${esc(w.code)})</small></h4><div class=m><span>الفئات: ${s.c}</span><span>الأصناف: ${s.n}</span><span>قيمة الشراء: ${money(s.cost)}</span><span>الربح المتوقع: ${money(s.pr)}</span></div>${bt('فتح',`scrWh(${w.id})`)}${Auth.can('wh.edit')?bt('تعديل',`editWh(${w.id})`,'g'):''}${Auth.can('wh.del')?bt('حذف',`delWh(${w.id})`,'d'):''}</div>`};
+function draw(){const cost=S.it.reduce((a,i)=>a+cval(i),0),pr=S.it.reduce((a,i)=>a+cprof(i),0);
+ $('app').innerHTML=ui.stats([['المخازن',S.wh.length],['الفئات',S.cat.length],['الأصناف',S.it.length],['قيمة المخزون (شراء)',money(cost)],['الربح المتوقع',money(pr)]])
+ +ui.cards([{t:'إضافة مخزن',d:'مخزن رئيسي بكود',p:'wh.add',f:addWh},{t:'إضافة فئة',d:'فئات متداخلة',p:'wh.add',f:()=>addCat()},{t:'إضافة صنف',d:'مع رصيد افتتاحي',p:'wh.add',f:()=>addItem()},{t:'كل الأصناف والأرصدة',d:'بحث وتعديل وتصدير',f:scrAll},{t:'التقارير',d:'أرصدة ونواقص وحركة الأصناف',f:repMenu}])
+ +'<h3>المخازن</h3><div class=wcs>'+(S.wh.map(tile).join('')||'<p>لا توجد مخازن بعد. ابدأ بإضافة مخزن.</p>')+'</div>'
+ +'<h3>آخر الأصناف المضافة</h3>'+ui.table(['الكود','الصنف','الفئة','الرصيد'],S.it.slice(0,8).map(i=>[i.code,i.name,cname(S.cat,i.category_id),stk(i)]))}
+const ib=id=>(Auth.can('wh.edit')?bt('تعديل',`editItem(${id})`,'g'):'')+(Auth.can('wh.del')?bt('حذف',`delItem(${id})`,'d'):'');
+const itemsTbl=its=>ui.find('itb')+'<div id=itb>'+ui.table(['الكود','الصنف','الفئة','الوحدة','شراء','بيع جملة','بيع فردي','ربح/قطعة','الرصيد','الربح المتوقع',''],its.map(i=>[i.code,i.name,cname(S.cat,i.category_id),i.unit+(i.units_per_pack>1?' ('+i.units_per_pack+')':''),money(i.buy_price),money(spk(i)),money(i.sell_unit),money(pprof(i)),stk(i),money(cprof(i)),{h:ib(i.id)}]))+'</div>';
+function scrAll(){SCR=scrAll;screen('كل الأصناف والأرصدة',`<p>${bt('تصدير Excel','expAll()','g')}</p>`+itemsTbl(S.it))}
+const expAll=()=>exportCSV('items',[['الكود','الصنف','المخزن','الفئة','شراء','جملة','فردي','الرصيد'],...S.it.map(i=>[i.code,i.name,W(i.warehouse_id)?.name,cname(S.cat,i.category_id),i.buy_price,spk(i),i.sell_unit,stk(i)])]);
+function scrWh(id){const w=W(id);if(!w){SCR=null;return draw()}SCR=()=>scrWh(id);const s=wst(w),its=S.it.filter(i=>i.warehouse_id==id),cs=S.cat.filter(c=>c.warehouse_id==id);
+ screen('مخزن: '+esc(w.name)+' ('+esc(w.code)+')',ui.stats([['الفئات',s.c],['الأصناف',s.n],['قيمة الشراء',money(s.cost)],['الربح المتوقع',money(s.pr)]])
+ +'<p>'+(Auth.can('wh.add')?bt('إضافة فئة',`addCat(${id})`)+bt('إضافة صنف',`addItem(${id})`):'')+'</p><h3>الفئات</h3>'
+ +ui.table(['الفئة','الكود','الأصناف',''],cs.map(c=>[cname(S.cat,c.id),c.code,its.filter(i=>i.category_id==c.id).length,{h:(Auth.can('wh.edit')?bt('تعديل',`editCat(${c.id})`,'g'):'')+(Auth.can('wh.del')?bt('حذف',`delCat(${c.id})`,'d'):'')}]))
+ +'<h3>الأصناف</h3>'+itemsTbl(its))}
+function addWh(){ui.form('إضافة مخزن',[{k:'name',l:'اسم المخزن'},{k:'code',l:'الكود (حروف إنجليزية)'}],async o=>{need('wh.add');if(!o.name||!/^[A-Za-z]+$/.test(o.code))throw Error('أدخل الاسم وكوداً بحروف إنجليزية');if(S.wh.some(w=>w.code.toLowerCase()==o.code.toLowerCase()))throw Error('الكود مستخدم');await db.add('warehouses',o)})}
+function editWh(id){const w=W(id);ui.form('تعديل مخزن',[{k:'name',l:'اسم المخزن',v:w.name}],async o=>{need('wh.edit');if(!o.name)throw Error('أدخل الاسم');await db.upd('warehouses',id,{name:o.name})})}
+function delWh(id){try{need('wh.del');const w=W(id),n=S.it.filter(i=>i.warehouse_id==id).length;
+ if(!n){if(!confirm('حذف المخزن الفارغ «'+w.name+'» وفئاته؟'))return;return run(async()=>{SCR=null;await db.del('warehouses',id)})}
+ const others=S.wh.filter(x=>x.id!=id);if(!others.length)return toast('به أصناف. أنشئ مخزناً آخر لنقلها إليه أولاً',1);
+ ui.form('نقل أصناف «'+w.name+'» ('+n+' صنف) ثم الحذف',[{k:'to',l:'انقل كل الفئات والأصناف إلى',t:'select',o:others.map(x=>[x.id,x.name])}],async o=>{need('wh.del');SCR=null;await db.updw('categories','?warehouse_id=eq.'+id,{warehouse_id:+o.to});await db.updw('items','?warehouse_id=eq.'+id,{warehouse_id:+o.to});await db.del('warehouses',id)},'نقل وحذف')}catch(e){toast(e.message,1)}}
+async function run(f){try{await f();toast('تم');await load()}catch(e){toast(e.message,1)}}
+function addCat(wid){ui.form('إضافة فئة',[{k:'w',l:'المخزن',t:'select',o:S.wh.map(w=>[w.id,w.name]),v:wid},{k:'p',l:'داخل فئة (اختياري)',t:'select',o:[['','بدون'],...catOpts()]},{k:'n',l:'اسم الفئة'},{k:'c',l:'كود الفئة (حروف إنجليزية)'}],async o=>{need('wh.add');const p=o.p?S.cat.find(c=>c.id==o.p):null,w=p?p.warehouse_id:+o.w;if(!w||!o.n||!o.c)throw Error('أكمل البيانات');await db.add('categories',{warehouse_id:w,parent_id:p?p.id:null,name:o.n,code:o.c})})}
+function editCat(id){const c=S.cat.find(x=>x.id==id);ui.form('تعديل فئة',[{k:'n',l:'الاسم',v:c.name},{k:'c',l:'الكود (لا يغيّر أكواد الأصناف الحالية)',v:c.code}],async o=>{need('wh.edit');if(!o.n||!o.c)throw Error('أكمل البيانات');await db.upd('categories',id,{name:o.n,code:o.c})})}
+function delCat(id){try{need('wh.del');if(S.it.some(i=>i.category_id==id)||S.cat.some(c=>c.parent_id==id))return toast('الفئة بها أصناف أو فئات داخلية. انقلها أو احذفها أولاً',1);if(confirm('حذف الفئة؟'))run(()=>db.del('categories',id))}catch(e){toast(e.message,1)}}
+const UN=['قطعة','كرتونة','علبة','شيكارة','كيلو'].map(x=>[x,x]);
+function addItem(wid){if(!S.cat.length)return toast('أنشئ فئة أولاً',1);ui.form('إضافة صنف',[{k:'c',l:'الفئة',t:'select',o:catOpts(wid)},{k:'n',l:'اسم الصنف'},{k:'u',l:'الوحدة',t:'select',o:UN},{k:'q',l:'عدد الوحدات الفردية داخل الإجمالية (1 إن لم يوجد)',t:'number',v:1},{k:'b',l:'سعر شراء الوحدة الإجمالية',t:'number'},{k:'s',l:'سعر بيع الوحدة الإجمالية (جملة)',t:'number'},{k:'e',l:'سعر بيع الفردي (فارغ = تلقائي)',t:'number'},{k:'o',l:'رصيد افتتاحي (وحدات إجمالية)',t:'number',v:0},{k:'l',l:'رصيد افتتاحي فردي إضافي',t:'number',v:0}],async o=>{need('wh.add');if(!o.c||!o.n)throw Error('أكمل البيانات');
+ const m=mkCode(S.wh,S.cat,S.it,o.c),q=Math.max(1,+o.q||1),sp=+o.s||0;
+ await db.add('items',{code:m.code,code_seq:m.seq,name:o.n,category_id:+o.c,warehouse_id:m.wid,unit:o.u,units_per_pack:q,buy_price:+o.b||0,sell_pack:sp,sell_unit:+o.e||sp/q,stock_base:Math.round((+o.o||0)*q+(+o.l||0))})})}
+function editItem(id){const i=S.it.find(x=>x.id==id),u=i.units_per_pack||1;ui.form('تعديل صنف: '+i.code,[{k:'c',l:'الفئة',t:'select',o:catOpts(),v:i.category_id},{k:'n',l:'الاسم',v:i.name},{k:'b',l:'سعر شراء الوحدة الإجمالية',t:'number',v:i.buy_price},{k:'s',l:'سعر بيع الجملة',t:'number',v:i.sell_pack},{k:'e',l:'سعر بيع الفردي',t:'number',v:i.sell_unit},{k:'o',l:'الرصيد (وحدات إجمالية)',t:'number',v:Math.floor(i.stock_base/u)},{k:'l',l:'الرصيد الفردي الإضافي',t:'number',v:i.stock_base%u}],async o=>{need('wh.edit');const c=S.cat.find(x=>x.id==o.c);if(!c||!o.n)throw Error('أكمل البيانات');
+ await db.upd('items',id,{category_id:c.id,warehouse_id:c.warehouse_id,name:o.n,buy_price:+o.b||0,sell_pack:+o.s||0,sell_unit:+o.e||0,stock_base:Math.max(0,Math.round((+o.o||0)*u+(+o.l||0)))})})}
+function delItem(id){try{need('wh.del');if(confirm('حذف الصنف نهائياً؟'))run(()=>db.del('items',id))}catch(e){toast(e.message,1)}}
+const IC=[['الكود',i=>i.code],['الصنف',i=>i.name],['المخزن',i=>W(i.warehouse_id)?.name],['الفئة',i=>cname(S.cat,i.category_id)],['الوحدة',i=>i.unit],['سعر الشراء',i=>i.buy_price,'m'],['سعر الجملة',i=>spk(i),'m'],['سعر الفردي',i=>i.sell_unit,'m'],['الرصيد',i=>stk(i)],['الرصيد (أساسي)',i=>i.stock_base,'n'],['قيمة الشراء',cval,'m'],['الربح المتوقع',cprof,'m']];
+const repMenu=()=>RP.menu('تقارير المخازن',[
+['أرصدة الأصناف','الرصيد والقيمة والربح (جمّع حسب المخزن أو الفئة)',()=>[IC,S.it,null]],
+['الأصناف النافدة','أصناف رصيدها صفر',()=>[IC,S.it.filter(i=>i.stock_base<=0),null]],
+['حركة الأصناف','بيع وشراء وصرف للموردين ومرتجعات',async()=>{const[inv,pi,rm]=await Promise.all([db.list('invoices'),db.list('purchase_invoices'),db.list('rep_moves')]);
+ return[[['التاريخ',r=>r.created_at,'d'],['النوع',r=>r.t],['المستند',r=>r.code],['الجهة / المنفذ',r=>r.who],['الصنف',r=>r.n],['الوحدة',r=>r.u],['الكمية',r=>r.q,'n'],['القيمة',r=>r.v,'m']],
+ [...inv.flatMap(v=>v.lines.map(l=>({created_at:v.created_at,t:'بيع',code:v.code,who:v.emp_name,n:l.name,u:l.unit,q:l.q,v:l.q*l.p}))),...pi.flatMap(v=>v.lines.map(l=>({created_at:v.created_at,t:'شراء',code:v.code,who:v.emp_name,n:l.name,u:l.unit,q:l.q,v:l.q*l.p}))),...rm.filter(m=>m.kind!='sale').map(m=>({created_at:m.created_at,t:m.kind=='issue'?'صرف لمورد مبيعات':'مرتجع من مورد',code:'',who:m.emp_name,n:m.item_name,u:'وحدة أساسية',q:m.qty_base,v:m.val_buy}))],'created_at']}]]);
+</script></body></html>

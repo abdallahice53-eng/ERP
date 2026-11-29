@@ -1,0 +1,56 @@
+<!DOCTYPE html><html lang=ar dir=rtl><meta charset=utf-8><title>المشتريات</title><body><script src=config.js></script><script>
+let S={},cart=[];
+(async()=>{if(await boot('المشتريات','pu.view'))load()})();
+const W=i=>S.wh.find(x=>x.id==i),sn=i=>S.sup.find(s=>s.id==i)?.name||'—';
+async function load(){[S.sup,S.it,S.cat,S.wh,S.pi,S.tr]=await Promise.all([db.list('suppliers'),db.list('items'),db.list('categories'),db.list('warehouses'),db.list('purchase_invoices'),T.all()]);SCR?SCR():draw()}
+const pTbl=a=>ui.find('ptb')+'<div id=ptb>'+ui.table(['الكود','المورد','الأصناف','الإجمالي','المنفذ','الوقت',''],a.map(v=>[v.code,sn(v.supplier_id),v.lines.map(l=>l.name).join('، '),money(v.total),v.emp_name,dt(v.created_at),{h:bt('طباعة',`pPrint(${v.id})`,'g')+(Auth.can('pu.del')?bt('حذف',`pDel(${v.id})`,'d'):'')}]))+'</div>';
+function draw(){const t=S.pi.filter(p=>ld(p.created_at)==tod());
+ $('app').innerHTML=ui.stats([['الموردون',S.sup.length],['فواتير المشتريات',S.pi.length],['إجمالي المشتريات',money(S.pi.reduce((a,p)=>a+p.total,0))],['مشتريات اليوم',money(t.reduce((a,p)=>a+p.total,0))]])
+ +ui.cards([{t:'فاتورة مشتريات جديدة',d:'مورد وأصناف وخزينة',p:'pu.add',f:newPu},{t:'إضافة مورد',d:'كود تلقائي',p:'pu.add',f:()=>addSup()},{t:'الموردون',d:'عرض وتعديل وحذف',f:scrSup},{t:'سجل المشتريات',d:'كل الفواتير والطباعة',f:scrPu},{t:'التقارير',d:'فواتير وبنود وموردون',f:repMenu}])
+ +'<h3>آخر الفواتير</h3>'+pTbl(S.pi.slice(0,8))}
+function scrPu(){SCR=scrPu;screen('سجل المشتريات',pTbl(S.pi))}
+function scrSup(){SCR=scrSup;screen('الموردون',(Auth.can('pu.add')?'<p>'+bt('إضافة مورد','addSup()')+'</p>':'')+ui.find('stb')+'<div id=stb>'+ui.table(['الكود','الاسم','الهاتف','المجال','إجمالي مشترياته',''],S.sup.map(s=>[s.code,s.name,s.phone,s.industry,money(S.pi.filter(p=>p.supplier_id==s.id).reduce((a,p)=>a+p.total,0)),{h:(Auth.can('pu.edit')?bt('تعديل',`editSup(${s.id})`,'g'):'')+(Auth.can('pu.del')?bt('حذف',`delSup(${s.id})`,'d'):'')}]))+'</div>')}
+function addSup(){ui.form('إضافة مورد',[{k:'name',l:'الاسم'},{k:'phone',l:'الهاتف'},{k:'industry',l:'مجال الصناعة'}],async o=>{need('pu.add');if(!o.name)throw Error('أدخل الاسم');await db.add('suppliers',{...o,code:nextCode('S',S.sup)})})}
+function editSup(id){const s=S.sup.find(x=>x.id==id);ui.form('تعديل مورد',[{k:'name',l:'الاسم',v:s.name},{k:'phone',l:'الهاتف',v:s.phone},{k:'industry',l:'مجال الصناعة',v:s.industry}],async o=>{need('pu.edit');if(!o.name)throw Error('أدخل الاسم');await db.upd('suppliers',id,o)})}
+async function delSup(id){try{need('pu.del');if(!confirm('حذف المورد؟ ستبقى فواتيره بدون اسم مورد.'))return;await db.del('suppliers',id);toast('تم');load()}catch(e){toast(e.message,1)}}
+/* ---- فاتورة مشتريات ---- */
+function newPu(){cart=[];ui.show('فاتورة مشتريات',`<label>المورد</label><select id=pv_s onchange=pvs()>${op([...S.sup.map(s=>[s.id,s.name+' ('+s.code+')']),['+','＋ مورد جديد']])}</select><div id=pv_ns></div>
+ <hr><label>الصنف (اكتب اسم أو كود؛ إن لم يكن موجوداً يُنشأ صنف جديد)</label><input id=pv_i list=pv_dl oninput=pck()><datalist id=pv_dl>${S.it.map(i=>`<option value="${esc(i.code)}">${esc(i.name)}</option>`).join('')}</datalist><div id=pv_info></div>
+ <label>الكمية (بالوحدة الإجمالية)</label><input id=pv_q type=number value=1><label>سعر الشراء للوحدة الإجمالية</label><input id=pv_p type=number>
+ <p><button class="btn g" onclick=addPL()>إضافة بند</button></p><div id=pv_cart></div>
+ <label>الدفع من خزينة</label><select id=pv_t>${op([...S.tr.map(t=>[t.id,t.name]),['','آجل (بدون خزينة)']])}</select><h3 id=pv_tot></h3><button class=btn onclick=savePu()>حفظ وطباعة</button>`);pvs();rc()}
+function pvs(){$('pv_ns').innerHTML=$('pv_s').value=='+'?'<label>اسم المورد</label><input id=pv_nn><label>الهاتف</label><input id=pv_np><label>مجال الصناعة</label><input id=pv_ni>':''}
+const pit=()=>{const k=$('pv_i').value.trim().toLowerCase();return S.it.find(i=>i.code.toLowerCase()==k||i.name.toLowerCase()==k)};
+function pck(){const t=$('pv_i').value.trim(),i=pit(),x=$('pv_info');if(!t){x.innerHTML='';return}
+ if(i){$('pv_p').value=i.buy_price;x.innerHTML=`<small>موجود: ${esc(i.name)} — الرصيد ${stk(i)} — سعر الشراء الحالي ${money(i.buy_price)}</small><label>تطبيق سعر الشراء الجديد على</label><select id=pv_m><option value=all>كامل المخزون (الحالي والمضاف)</option><option value=new>الكمية المضافة فقط (متوسط مرجّح)</option></select>`}
+ else x.innerHTML=`<small>صنف جديد «${esc(t)}» — حدد فئته (تحدد المخزن) وبياناته</small><label>الفئة</label><select id=pv_c>${op(S.cat.map(c=>[c.id,W(c.warehouse_id)?.name+' / '+cname(S.cat,c.id)]))}</select><label>الوحدة</label><select id=pv_u>${op(['قطعة','كرتونة','علبة','شيكارة','كيلو'].map(x=>[x,x]))}</select><label>عدد الفردي داخل الوحدة</label><input id=pv_n type=number value=1><label>سعر بيع الجملة</label><input id=pv_sp type=number><label>سعر بيع الفردي (فارغ = تلقائي)</label><input id=pv_se type=number>`}
+function addPL(){const t=$('pv_i').value.trim(),i=pit(),q=+$('pv_q').value,pv=$('pv_p').value,p=+pv;if(!t||!(q>0)||pv===''||!(p>=0))return toast('أكمل الصنف والكمية والسعر',1);
+ if(i)cart.push({id:i.id,name:i.name,unit:i.unit,q,p,mode:$('pv_m').value,upp:i.units_per_pack||1});
+ else{if(!S.cat.length)return toast('أنشئ فئة من شاشة المخازن أولاً',1);if(cart.some(l=>!l.id&&l.name==t))return toast('هذا الصنف الجديد مضاف بالفعل',1);const c=S.cat.find(x=>x.id==$('pv_c').value),upp=Math.max(1,+$('pv_n').value||1),sp=+$('pv_sp').value||0;cart.push({id:null,name:t,unit:$('pv_u').value,q,p,upp,nc:c.id,sp,se:+$('pv_se').value||sp/upp})}
+ $('pv_i').value='';$('pv_p').value='';$('pv_info').innerHTML='';rc()}
+const tot=()=>cart.reduce((a,l)=>a+l.q*l.p,0);
+function rc(){$('pv_cart').innerHTML=ui.table(['الصنف','الوحدة','الكمية','السعر','الإجمالي','',''],cart.map((l,k)=>[l.name,l.unit,l.q,l.p,money(l.q*l.p),l.id?(l.mode=='all'?'سعر للكل':'متوسط مرجّح'):'صنف جديد',{h:bt('×',`cart.splice(${k},1);rc()`,'d')}]));$('pv_tot').textContent='الإجمالي: '+money(tot())}
+async function savePu(){try{need('pu.add');if(!cart.length)throw Error('الفاتورة فارغة');
+ const tid=$('pv_t').value?+$('pv_t').value:null,total=tot();
+ if($('pv_s').value=='+'&&!$('pv_nn').value.trim())throw Error('أدخل اسم المورد');
+ if(tid){const b=await T.bal(tid);if(b<total)throw Error('رصيد الخزينة غير كافٍ ('+money(b)+'). اختر خزينة أخرى أو آجل أو أودع رصيداً من الحسابات')}
+ let sid=$('pv_s').value;
+ if(sid=='+')sid=(await db.add('suppliers',{name:$('pv_nn').value.trim(),phone:$('pv_np').value,industry:$('pv_ni').value,code:nextCode('S',S.sup)}))[0].id;
+ const its=await db.list('items','?select=*'),lines=[];
+ for(const l of cart){let id=l.id;const base=Math.round(l.q*l.upp);
+  if(id){const i=its.find(x=>x.id==id),op0=i.stock_base/(i.units_per_pack||1);let bp=l.p;if(l.mode=='new'&&op0+l.q>0)bp=(op0*i.buy_price+l.q*l.p)/(op0+l.q);bp=+bp.toFixed(4);await db.upd('items',id,{stock_base:i.stock_base+base,buy_price:bp});i.stock_base+=base;i.buy_price=bp}
+  else{const m=mkCode(S.wh,S.cat,its,l.nc),r=(await db.add('items',{code:m.code,code_seq:m.seq,name:l.name,category_id:l.nc,warehouse_id:m.wid,unit:l.unit,units_per_pack:l.upp,buy_price:l.p,sell_pack:l.sp,sell_unit:l.se,stock_base:base}))[0];id=r.id;its.push(r)}
+  lines.push({id,name:l.name,unit:l.unit,q:l.q,p:l.p,base})}
+ const code='PUR-'+Date.now().toString().slice(-7),row=(await db.add('purchase_invoices',{code,supplier_id:+sid,total,treasury_id:tid,emp_name:Auth.user().name,lines}))[0];
+ if(tid)await T.tx(tid,'out',total,'مشتريات '+code,'purchase',code);
+ const nm=$('pv_s').value=='+'?$('pv_nn').value.trim():sn(+$('pv_s').value);ui.close();printDoc(row,'المورد',nm);toast('تم حفظ الفاتورة وتحديث المخزون');load()}catch(e){toast(e.message,1)}}
+function pPrintRow(v,sid){printDoc(v,'المورد',sn(sid??v.supplier_id))}
+const pPrint=id=>{const v=S.pi.find(x=>x.id==id);printDoc(v,'المورد',sn(v.supplier_id))};
+async function pDel(id){try{need('pu.del');const v=S.pi.find(x=>x.id==id);if(!confirm('حذف الفاتورة '+v.code+'؟ سيُخصم ما أضافته من المخزون وتُحذف حركة الخزينة.'))return;
+ const its=await db.list('items','?select=id,stock_base');for(const l of v.lines){const i=its.find(x=>x.id==l.id);if(i)await db.upd('items',i.id,{stock_base:Math.max(0,i.stock_base-l.base)})}
+ await db.delw('treasury','?doc=eq.'+v.code);await db.del('purchase_invoices',id);toast('تم الحذف');load()}catch(e){toast(e.message,1)}}
+const repMenu=()=>RP.menu('تقارير المشتريات',[
+['فواتير المشتريات','كل الفواتير (جمّع حسب المورد أو الخزينة)',()=>[[['التاريخ',v=>v.created_at,'d'],['الكود',v=>v.code],['المورد',v=>sn(v.supplier_id)],['الأصناف',v=>v.lines.map(l=>l.name).join('، ')],['الإجمالي',v=>v.total,'m'],['الخزينة',v=>S.tr.find(t=>t.id==v.treasury_id)?.name||'آجل'],['المنفذ',v=>v.emp_name]],S.pi,'created_at']],
+['بنود المشتريات','كل صنف مشترى بالكمية والسعر',()=>[[['التاريخ',r=>r.created_at,'d'],['الفاتورة',r=>r.code],['المورد',r=>r.sp],['الصنف',r=>r.n],['الوحدة',r=>r.u],['الكمية',r=>r.q,'n'],['السعر',r=>r.p,'m'],['الإجمالي',r=>r.q*r.p,'m']],S.pi.flatMap(v=>v.lines.map(l=>({created_at:v.created_at,code:v.code,sp:sn(v.supplier_id),n:l.name,u:l.unit,q:l.q,p:l.p}))),'created_at']],
+['الموردون','بيانات الموردين وإجمالي مشترياتهم',()=>[[['الكود',s=>s.code],['الاسم',s=>s.name],['الهاتف',s=>s.phone],['المجال',s=>s.industry],['عدد الفواتير',s=>S.pi.filter(p=>p.supplier_id==s.id).length,'n'],['إجمالي المشتريات',s=>S.pi.filter(p=>p.supplier_id==s.id).reduce((a,p)=>a+p.total,0),'m']],S.sup,null]]]);
+</script></body></html>

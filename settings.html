@@ -1,0 +1,38 @@
+<!DOCTYPE html><html lang=ar dir=rtl><meta charset=utf-8><title>الإعدادات</title><body><script src=config.js></script><script>
+let S={};
+(async()=>{if(await boot('الإعدادات','st.view'))load()})();
+const rl=r=>ROLES.find(x=>x[0]==r)?.[1]||r;
+async function load(){S.us=await db.list('employees','?select=id,code,name,role,perms,denied,active,vehicle&order=id');CO=(await db.list('settings','?select=*'))[0]||{};draw()}
+function draw(){$('app').innerHTML=ui.stats([['المستخدمون',S.us.length],['الشركة',esc(CO.company)],['الخصم',CO.discount_on?'متاح':'غير متاح'],['حجم الطباعة',CO.print_size||'80']])
+ +ui.cards([{t:'بيانات الشركة والفواتير',d:'الاسم والخصم والطباعة',p:'st.edit',f:co},{t:'إضافة مستخدم',d:'كود وكلمة مرور وصلاحيات',p:'st.edit',f:addU},{t:'المستخدمون والصلاحيات',d:'تعديل وحذف',f:users},{t:'ألوان الموقع',d:'اختيار الألوان',f:themeUI},{t:'التقارير',d:'تقرير المستخدمين',f:repMenu},...(Auth.user().role=='admin'?[{t:'نسخة احتياطية',d:'حفظ كل البيانات في ملف تختار مكانه',f:bkF},{t:'إعادة تهيئة النظام',d:'نسخة احتياطية ثم مسح كل البيانات عدا admin',f:rstF}]:[])])
+ +'<h3>المستخدمون</h3>'+ui.table(['الكود','الاسم','الدور','الحالة'],S.us.map(u=>[u.code,u.name,rl(u.role),u.active?'نشط':'موقوف']))}
+function co(){ui.form('بيانات الشركة والفواتير',[{k:'c',l:'اسم الشركة',v:CO.company},{k:'d',l:'الخصم في المبيعات',t:'select',o:[['0','غير متاح'],['1','متاح']],v:CO.discount_on?1:0},{k:'t',l:'طريقة الخصم',t:'select',o:[['percent','نسبة مئوية'],['amount','مبلغ معين']],v:CO.discount_type},{k:'p',l:'مقاس الطباعة',t:'select',o:[['58','حراري 58 مم'],['80','حراري 80 مم'],['a4','A4']],v:CO.print_size||'80'}],async o=>{need('st.edit');await db.upd('settings',1,{company:o.c,discount_on:o.d=='1',discount_type:o.t,print_size:o.p})})}
+const roleF=v=>({k:'r',l:'الدور',t:'select',o:ROLES,v}),permF=v=>({k:'m',l:'الصلاحيات (المدير يملكها كلها)',t:'checks',o:PERMS,v});
+function addU(){empForm()}
+function users(){ui.show('المستخدمون والصلاحيات',ui.table(['الكود','الاسم','الدور',''],S.us.map(u=>[u.code,u.name,rl(u.role),{h:Auth.can('st.edit')?`<button class="btn g" onclick=editU(${u.id})>تعديل</button> <button class="btn d" onclick=delU(${u.id})>حذف</button>`:''}])))}
+function editU(id){empForm(S.us.find(x=>x.id==id))}
+async function delU(id){try{need('st.edit');if(id==Auth.user().id)throw Error('لا يمكنك حذف حسابك');if(!confirm('تأكيد الحذف؟'))return;await db.del('employees',id);await load();users()}catch(e){toast(e.message,1)}}
+const repMenu=()=>RP.menu('تقارير الإعدادات',[['المستخدمون','كل المستخدمين وأدوارهم',()=>[[['الكود',u=>u.code],['الاسم',u=>u.name],['الدور',u=>rl(u.role)],['السيارة',u=>u.vehicle||''],['الحالة',u=>u.active?'نشط':'موقوف'],['عدد الصلاحيات',u=>u.role=='admin'?'الكل':effP(u).length]],S.us,null]]]);
+/* ---- النسخ الاحتياطي وإعادة التهيئة ---- */
+const BK=['warehouses','categories','items','suppliers','customers','reps','invoices','purchase_invoices','treasuries','treasury','requests','stock_requests','rep_stock','rep_moves','employees','shifts','shift_templates','shift_assign','attendance','settings'];
+async function allRows(t){let o=0,r=[];for(;;){const a=await db.list(t,`?select=*&order=id&limit=1000&offset=${o}`);r=r.concat(a);if(a.length<1000)return r;o+=1000}}
+async function pickFile(){const n='backup-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.json';
+ if(window.showSaveFilePicker){try{return{h:await showSaveFilePicker({suggestedName:n,types:[{description:'نسخة احتياطية JSON',accept:{'application/json':['.json']}}]}),n}}catch(e){if(e.name=='AbortError')throw Error('تم إلغاء اختيار مكان الحفظ')}}
+ return{h:null,n}}
+async function writeBackup(f){const d={app:'erp',version:1,date:new Date().toISOString(),company:CO.company,tables:{}};for(const t of BK)d.tables[t]=await allRows(t);const txt=JSON.stringify(d);
+ if(f.h){const w=await f.h.createWritable();await w.write(txt);await w.close()}else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=f.n;a.click()}
+ return Object.values(d.tables).reduce((s,x)=>s+x.length,0)}
+function bkF(){ui.show('نسخة احتياطية','<p>تُحفظ كل بيانات النظام في ملف واحد. سيُطلب منك اختيار مكان الحفظ (في المتصفحات التي لا تدعم ذلك يُنزَّل الملف في مجلد التنزيلات، ويمكنك تفعيل «اسأل عن مكان الحفظ» من إعدادات المتصفح).</p><small>الملف يحتوي كلمات المرور مشفّرة، فاحفظه في مكان آمن.</small><p><button class=btn onclick=doBackup()>حفظ نسخة احتياطية</button></p>')}
+async function doBackup(){try{need('st.edit');const f=await pickFile();const n=await writeBackup(f);ui.close();toast('تم حفظ النسخة ('+n+' سجل)')}catch(e){toast(e.message,1)}}
+function rstF(){ui.show('إعادة تهيئة النظام',`<p style="color:var(--bad)"><b>تحذير:</b> سيُحذف كل شيء: المخازن والأصناف والفواتير والخزائن والحسابات والموظفون وسجلات الحضور، ولا يبقى إلا حساب admin. لا يمكن التراجع.</p><p>تُحفظ أولاً نسخة احتياطية كاملة في المكان الذي تختاره، وإن فشل حفظها لا يُحذف شيء.</p><label>كلمة مرور حسابك للتأكيد</label><input id=r_p type=password><label>اكتب كلمة: تهيئة</label><input id=r_c><p><button class="btn d" onclick=doReset()>نسخة احتياطية ثم إعادة التهيئة</button></p><p id=r_s></p>`)}
+async function doReset(){try{const u=Auth.user();if(u.role!='admin')throw Error('هذا الإجراء للمدير فقط');const pw=$('r_p').value;if(!pw||$('r_c').value.trim()!='تهيئة')throw Error('أدخل كلمة المرور واكتب كلمة التأكيد: تهيئة');
+ const f=await pickFile(),st=m=>{$('r_s').textContent=m};
+ if(!(await db.list('employees','?select=id&code=eq.'+encodeURIComponent(u.code)+'&pass_hash=eq.'+await sha(pw))).length)throw Error('كلمة المرور غير صحيحة');
+ if(!(await db.list('employees','?select=id&code=eq.admin')).length)throw Error('حساب admin غير موجود، لن تتم التهيئة');
+ st('جاري حفظ النسخة الاحتياطية...');await writeBackup(f);
+ for(const t of ['rep_moves','rep_stock','stock_requests','requests','treasury','purchase_invoices','invoices','attendance','shift_assign','shift_templates','shifts','items','categories','suppliers','customers','reps','treasuries','warehouses']){st('جاري الحذف: '+t);await db.delw(t,'?id=gt.0')}
+ st('جاري حذف الموظفين عدا admin...');await db.delw('employees','?code=neq.admin');
+ await db.add('treasuries',[{name:'الخزينة الرئيسية',kind:'main'},{name:'خزينة التحويلات البنكية',kind:'bank'}]);
+ await db.upd('settings',1,{company:'شركتي',discount_on:false,discount_type:'percent',print_size:'80'});
+ ui.close();toast('تمت إعادة التهيئة، بقي حساب admin فقط');if(u.code!='admin')return setTimeout(()=>Auth.logout(),1500);CO.company='شركتي';load()}catch(e){toast(e.message,1)}}
+</script></body></html>

@@ -1,0 +1,86 @@
+<!DOCTYPE html><html lang=ar dir=rtl><meta charset=utf-8><title>موردو المبيعات</title><body><script src=config.js></script><script>
+let S={tx:[]},cart=[],ME,MY,CM;
+const REP=()=>!Auth.can('rp.view');
+(async()=>{if(await boot('موردو المبيعات','rp.any'))load()})();
+const RS={pending:'بانتظار الاعتماد',approved:'معتمد',rejected:'مرفوض'};
+const IT=id=>S.it.find(i=>i.id==id)||{name:'(محذوف)',units_per_pack:1,buy_price:0,sell_unit:0,sell_pack:0,unit:'',stock_base:0},rn=id=>S.em.find(e=>e.id==id)?.name||'—';
+const val=(i,b)=>{const u=i.units_per_pack||1;return Math.floor(b/u)*spk(i)+(b%u)*(i.sell_unit||spk(i)/u)},cost=(i,b)=>b/(i.units_per_pack||1)*i.buy_price,qt=(i,b)=>stk({...i,stock_base:b});
+const hold=e=>S.rs.filter(r=>r.emp_id==e&&r.qty_base>0),hv=e=>hold(e).reduce((a,r)=>a+val(IT(r.item_id),r.qty_base),0),sold=e=>S.rm.filter(m=>m.emp_id==e&&m.kind=='sale').reduce((a,m)=>a+m.val_sell,0);
+const trOf=e=>S.tr.find(t=>t.owner_emp==e),balOf=e=>{const t=trOf(e);return t?S.tx.filter(x=>x.treasury_id==t.id).reduce((a,x)=>a+(x.kind=='in'?1:-1)*x.amount,0):0};
+const pend=()=>S.sr.filter(r=>r.status=='pending').length;
+async function load(){ME=Auth.user();const q=REP()?'&emp_id=eq.'+ME.id:'';
+ [S.it,S.em,S.rs,S.rm,S.sr,S.rq,S.tr,S.tx]=await Promise.all([db.list('items'),db.list('employees','?select=id,code,name,vehicle&role=eq.rep&order=id'),db.list('rep_stock','?select=*'+q),db.list('rep_moves','?select=*&order=id.desc'+q),db.list('stock_requests','?select=*&order=id.desc'+q),db.list('requests','?select=*&order=id.desc'+q),T.all(),REP()?[]:db.list('treasury','?select=treasury_id,kind,amount')]);
+ if(REP()){MY=await T.mine();S.bal=await T.bal(MY.id);if(!S.em.some(e=>e.id==ME.id))S.em.push({id:ME.id,name:ME.name,code:ME.code})}
+ SCR?SCR():draw()}
+function draw(){REP()?drawR():drawM()}
+/* ================= واجهة المدير ================= */
+function drawM(){const E=S.em;
+ $('app').innerHTML=ui.stats([['موردو المبيعات',E.length],['أصناف لدى الموردين (متوقع بيعها)',money(E.reduce((a,e)=>a+hv(e.id),0))],['إجمالي مبيعات الموردين',money(E.reduce((a,e)=>a+sold(e.id),0))],['طلبات أصناف معلقة',pend()]])
+ +ui.cards([{t:'صرف أصناف لمورد',d:'تحويل مباشر من المخزن لمورد معيّن',p:'rp.issue',f:issF},{t:'طلبات الأصناف والإرجاع ('+pend()+')',d:'اعتماد أو رفض',p:'rp.approve',f:scrSr},{t:'الأصناف المصروفة',d:'سجل الصرف لكل الموردين',f:()=>scrMv('issue','الأصناف المصروفة')},{t:'المرتجعات',d:'أصناف أُعيدت للمخزن',f:()=>scrMv('return','المرتجعات')},{t:'التقارير',d:'مصروف ومباع ومتبقي وتوريدات',f:repMenu}])
+ +'<h3>موردو المبيعات</h3>'+ui.table(['الكود','الاسم','السيارة','المتبقي لديه (متوقع بيعه)','المباع','رصيد الخزينة',''],E.map(e=>[e.code,e.name,e.vehicle||'',money(hv(e.id)),money(sold(e.id)),money(balOf(e.id)),{h:bt('معاملاته',`repDet(${e.id})`)}]))}
+const mvT=a=>ui.table(['الوقت','المورد','الصنف','الكمية','قيمة الشراء','المتوقع / المباع','المرجع'],a.map(m=>[dt(m.created_at),m.emp_name,m.item_name,qt(IT(m.item_id),m.qty_base),money(m.val_buy),money(m.val_sell),m.ref]));
+function scrMv(k,t){SCR=()=>scrMv(k,t);screen(t,ui.find('mvt')+'<div id=mvt>'+mvT(S.rm.filter(m=>m.kind==k))+'</div>')}
+function repDet(id){SCR=()=>repDet(id);const e=S.em.find(x=>x.id==id),h=hold(id),k=x=>mvT(S.rm.filter(m=>m.emp_id==id&&m.kind==x));
+ screen('معاملات: '+esc(e.name),ui.stats([['المتبقي لديه (متوقع بيعه)',money(hv(id))],['إجمالي ما صُرف (شراء)',money(S.rm.filter(m=>m.emp_id==id&&m.kind=='issue').reduce((a,m)=>a+m.val_buy,0))],['المباع',money(sold(id))],['رصيد خزينته',money(balOf(id))]])
+ +'<h3>الأصناف الحالية لديه</h3>'+ui.table(['الصنف','الكمية','القيمة المتوقعة'],h.map(r=>[IT(r.item_id).name,qt(IT(r.item_id),r.qty_base),money(val(IT(r.item_id),r.qty_base))]))
+ +'<h3>الأصناف المصروفة</h3>'+k('issue')+'<h3>المرتجعات</h3>'+k('return')+'<h3>المباع</h3>'+k('sale'))}
+function scrSr(){SCR=scrSr;screen('طلبات الأصناف والإرجاع',ui.table(['الوقت','المورد','النوع','الأصناف','القيمة المتوقعة','الحالة',''],S.sr.map(r=>[dt(r.created_at),r.emp_name,r.kind=='request'?'طلب أصناف':'إرجاع',r.lines.map(l=>l.name+' × '+l.q+' '+l.unit).join('، '),money(r.exp),RS[r.status],{h:r.status=='pending'&&Auth.can('rp.approve')?bt('اعتماد',`sap(${r.id},1)`)+bt('رفض',`sap(${r.id},0)`,'d'):''}])))}
+async function sap(id,ok){try{need('rp.approve');const r=(await db.list('stock_requests','?select=*&id=eq.'+id))[0];if(!r||r.status!='pending')throw Error('تمت معالجة هذا الطلب');
+ if(ok){const o={};r.lines.forEach(l=>o[l.id]=(o[l.id]||0)+l.base);const L=Object.entries(o).map(([i,b])=>({id:+i,base:b}));r.kind=='request'?await doIssue(r.emp_id,r.emp_name,L,'اعتماد '+ME.name):await doReturn(r.emp_id,r.emp_name,L,'اعتماد '+ME.name)}
+ await db.upd('stock_requests',id,{status:ok?'approved':'rejected'});toast('تم');load()}catch(e){toast(e.message,1)}}
+/* ---- الصرف والإرجاع (من المخزن إلى المورد وبالعكس) ---- */
+async function doIssue(eid,en,L,by){const its=await db.list('items','?select=*'),rs=await db.list('rep_stock','?select=*&emp_id=eq.'+eid);
+ for(const l of L){const i=its.find(x=>x.id==l.id);if(!i||i.stock_base<l.base)throw Error('رصيد المخزن غير كافٍ: '+(i?i.name:l.id))}
+ for(const l of L){const i=its.find(x=>x.id==l.id),r=rs.find(x=>x.item_id==l.id);await db.upd('items',i.id,{stock_base:i.stock_base-l.base});
+  r?await db.upd('rep_stock',r.id,{qty_base:r.qty_base+l.base}):await db.add('rep_stock',{emp_id:eid,item_id:i.id,qty_base:l.base});
+  await db.add('rep_moves',{emp_id:eid,emp_name:en,kind:'issue',item_id:i.id,item_name:i.name,unit:i.unit,qty_base:l.base,val_buy:cost(i,l.base),val_sell:val(i,l.base),ref:by})}}
+async function doReturn(eid,en,L,by){const its=await db.list('items','?select=*'),rs=await db.list('rep_stock','?select=*&emp_id=eq.'+eid);
+ for(const l of L){const r=rs.find(x=>x.item_id==l.id);if(!r||r.qty_base<l.base||!its.some(x=>x.id==l.id))throw Error('الكمية المرتجعة أكبر من المتبقي لدى المورد')}
+ for(const l of L){const i=its.find(x=>x.id==l.id),r=rs.find(x=>x.item_id==l.id);await db.upd('rep_stock',r.id,{qty_base:r.qty_base-l.base});await db.upd('items',i.id,{stock_base:i.stock_base+l.base});
+  await db.add('rep_moves',{emp_id:eid,emp_name:en,kind:'return',item_id:i.id,item_name:i.name,unit:i.unit,qty_base:l.base,val_buy:cost(i,l.base),val_sell:val(i,l.base),ref:by})}}
+/* ---- سلة الأصناف (صرف / طلب / إرجاع) ---- */
+const cartUI=(list,go,lbl)=>`<hr><label>الصنف (اسم أو كود)</label><input id=ci list=cdl oninput=cpk()><datalist id=cdl>${list.map(i=>`<option value="${esc(i.code)}">${esc(i.name)}</option>`).join('')}</datalist><div id=cinf></div><label>النوع</label><select id=cm><option value=pack>جملة (وحدة إجمالية)</option><option value=unit>فردي</option></select><label>الكمية</label><input id=cq type=number value=1><p><button class="btn g" onclick=cadd()>إضافة بند</button></p><div id=cc></div><h3 id=ct></h3><button class=btn onclick="${go}">${lbl}</button>`;
+const cur=()=>{const k=$('ci').value.trim().toLowerCase();return S.it.find(i=>i.code.toLowerCase()==k||i.name.toLowerCase()==k)};
+const avail=i=>CM=='ret'?(S.rs.find(r=>r.emp_id==ME.id&&r.item_id==i.id)?.qty_base||0):i.stock_base;
+function cpk(){const i=cur();$('cinf').innerHTML=i?`<small>${esc(i.name)} — ${CM=='ret'?'لديك':'المتاح بالمخزن'}: ${qt(i,avail(i))} — جملة ${money(spk(i))} / فردي ${money(i.sell_unit)}</small>`:''}
+function cadd(){const i=cur(),q=+$('cq').value,m=$('cm').value;if(!i||!(q>0))return toast('اختر الصنف والكمية',1);const base=Math.round(q*(m=='pack'?(i.units_per_pack||1):1)),used=cart.filter(l=>l.id==i.id).reduce((a,l)=>a+l.base,0);
+ if(base+used>avail(i))return toast('الكمية أكبر من المتاح ('+qt(i,avail(i))+')',1);cart.push({id:i.id,name:i.name,unit:m=='pack'?i.unit:'فردي',q,base});$('ci').value='';$('cinf').innerHTML='';ccr()}
+const cexp=()=>cart.reduce((a,l)=>a+val(IT(l.id),l.base),0);
+function ccr(){$('cc').innerHTML=ui.table(['الصنف','الوحدة','الكمية','المتوقع من بيعه',''],cart.map((l,k)=>[l.name,l.unit,l.q,money(val(IT(l.id),l.base)),{h:bt('×',`cart.splice(${k},1);ccr()`,'d')}]));$('ct').textContent='المتوقع من بيعها: '+money(cexp())}
+const agg=()=>{const o={};cart.forEach(l=>o[l.id]=(o[l.id]||0)+l.base);return Object.entries(o).map(([id,base])=>({id:+id,base}))};
+function issF(){if(!S.em.length)return toast('لا يوجد موردو مبيعات. أضفهم من شؤون العاملين أو الإعدادات بدور «مورد مبيعات»',1);CM='iss';cart=[];
+ ui.show('صرف أصناف لمورد مبيعات','<label>المورد</label><select id=is_r>'+op(S.em.map(e=>[e.id,e.name+' ('+e.code+')']))+'</select>'+cartUI(S.it,'saveIss()','تحويل الأصناف للمورد'));ccr()}
+async function saveIss(){try{need('rp.issue');if(!cart.length)throw Error('السلة فارغة');const e=+$('is_r').value;await doIssue(e,rn(e),agg(),'صرف بواسطة '+ME.name);ui.close();toast('تم الصرف وتسجيله في معاملات المورد');load()}catch(e){toast(e.message,1)}}
+/* ================= واجهة مورد المبيعات ================= */
+function drawR(){const me=ME.id,pd=pend()+S.rq.filter(r=>r.status=='pending').length;
+ $('app').innerHTML=ui.stats([['قيمة مخزوني (متوقع بيعه)',money(hv(me))],['إجمالي مبيعاتي',money(sold(me))],['رصيد خزينتي',money(S.bal)],['طلبات معلقة',pd]])
+ +ui.cards([{t:'فاتورة بيع',d:'البيع من مخزوني',f:()=>location='sales.html'},{t:'طلب أصناف من المخزن',d:'تُصرف بعد اعتماد المدير',p:'rp.self',f:reqI},{t:'إرجاع أصناف للمخزن',d:'المتبقي لديك، بعد الاعتماد',p:'rp.self',f:retI},{t:'توريد للخزينة الرئيسية',d:'مع بيان المبيعات، بعد الاعتماد',p:'rp.self',f:depF},{t:'طلب صرف مصروف',d:'بنزين أو أكل، بعد الاعتماد',p:'rp.self',f:expF},{t:'طلباتي',d:'حالة كل الطلبات',f:scrMy},{t:'كشف خزينتي',d:'كل حركات خزينتي',f:statF},{t:'التقارير',d:'مبيعاتي ومخزوني وتوريداتي',f:repMenu}])
+ +'<h3>مخزوني الحالي</h3>'+ui.table(['الصنف','الكمية','المتوقع من بيعه'],hold(me).map(r=>[IT(r.item_id).name,qt(IT(r.item_id),r.qty_base),money(val(IT(r.item_id),r.qty_base))]))}
+function reqI(){CM='req';cart=[];ui.show('طلب أصناف من المخزن',cartUI(S.it,"saveSr('request')",'إرسال الطلب للمدير'));ccr()}
+function retI(){CM='ret';cart=[];ui.show('إرجاع أصناف للمخزن الرئيسي',cartUI(hold(ME.id).map(r=>IT(r.item_id)),"saveSr('return')",'إرسال الإرجاع للاعتماد'));ccr()}
+async function saveSr(kind){try{need('rp.self');if(!cart.length)throw Error('السلة فارغة');await db.add('stock_requests',{kind,emp_id:ME.id,emp_name:ME.name,lines:cart,exp:cexp()});ui.close();toast('تم الإرسال للمدير');load()}catch(e){toast(e.message,1)}}
+function depF(){const g={};S.rm.filter(m=>m.kind=='sale'&&!m.dep_req).forEach(m=>{const x=g[m.item_id]||(g[m.item_id]={id:m.item_id,n:m.item_name,b:0,a:0});x.b+=m.qty_base;x.a+=m.val_sell});
+ const L=Object.values(g),tot=L.reduce((a,x)=>a+x.a,0);window._dl={lines:L.map(x=>({n:x.n,q:qt(IT(x.id),x.b),a:x.a})),total:tot};
+ ui.show('توريد للخزينة الرئيسية','<small>بيان المبيعات التي لم تُورَّد بعد (يُرفق تلقائياً بالطلب)</small>'+ui.table(['الصنف','الكمية المباعة','المبلغ'],_dl.lines.map(x=>[x.n,x.q,money(x.a)]))+`<h3>إجمالي المبيعات غير الموردة: ${money(tot)}</h3><small>رصيد خزينتك: ${money(S.bal)}</small><label>المبلغ</label><input id=d_a type=number value="${Math.max(0,Math.min(tot,S.bal))}"><label>طريقة التوريد</label><select id=d_m>${op(['كاش','فوري','إنستا','محفظة','تحويل بنكي'].map(x=>[x,x]))}</select><label>ملاحظات</label><input id=d_n><p><button class=btn onclick=saveDep()>إرسال للاعتماد</button></p>`)}
+async function saveDep(){try{need('rp.self');const a=+$('d_a').value,b=await T.bal(MY.id);if(!(a>0))throw Error('أدخل المبلغ');if(a>b)throw Error('رصيد خزينتك لا يكفي ('+money(b)+')');
+ const r=(await db.add('requests',{kind:'deposit',treasury_id:MY.id,amount:a,note:$('d_n').value.trim()||'توريد مبيعات',method:$('d_m').value,emp_id:ME.id,emp_name:ME.name,detail:_dl}))[0];
+ await db.updw('rep_moves','?kind=eq.sale&dep_req=is.null&emp_id=eq.'+ME.id,{dep_req:r.id});ui.close();toast('تم الإرسال للاعتماد');load()}catch(e){toast(e.message,1)}}
+function expF(){ui.form('طلب صرف مصروف',[{k:'a',l:'المبلغ',t:'number'},{k:'n',l:'البيان (بنزين، أكل...)'},{k:'s',l:'مصدر الصرف',t:'select',o:[['own','من خزينتي (رصيدك '+money(S.bal)+')'],['fund','طلب تغذية من المدير (من خزينة التحويلات)']]},{k:'m',l:'شكل التحويل (عند طلب التغذية)',t:'select',o:['إنستا','فوري','محفظة','تحويل بنكي','كاش'].map(x=>[x,x])}],async o=>{need('rp.self');const a=+o.a;if(!(a>0)||!o.n)throw Error('أدخل المبلغ والبيان');const fund=o.s=='fund';
+ if(!fund){const b=await T.bal(MY.id);if(a>b)throw Error('رصيد خزينتك لا يكفي ('+money(b)+'). اختر «طلب تغذية من المدير»')}
+ await db.add('requests',{kind:'expense',treasury_id:MY.id,amount:a,note:o.n,method:fund?o.m:null,detail:fund?{fund:true}:null,emp_id:ME.id,emp_name:ME.name})},'إرسال للاعتماد')}
+function scrMy(){SCR=scrMy;const a=[...S.sr.map(r=>[r.created_at,r.kind=='request'?'طلب أصناف':'إرجاع أصناف',r.lines.map(l=>l.name+' × '+l.q+' '+l.unit).join('، '),r.exp,r.status]),...S.rq.map(r=>[r.created_at,r.kind=='deposit'?'توريد'+(r.method?' ('+r.method+')':''):(r.detail?.fund?'مصروف (تغذية '+r.method+')':'مصروف'),r.note,r.amount,r.status])].sort((x,y)=>x[0]<y[0]?1:-1);
+ screen('طلباتي',ui.table(['الوقت','النوع','البيان','المبلغ / القيمة','الحالة'],a.map(r=>[dt(r[0]),r[1],r[2],money(r[3]),RS[r[4]]])))}
+async function statF(){const a=await db.list('treasury','?select=*&treasury_id=eq.'+MY.id);RP.open('كشف خزينتي',[['التاريخ',x=>x.created_at,'d'],['الحركة',x=>x.kind=='in'?'وارد':'صادر'],['الوارد',x=>x.kind=='in'?x.amount:0,'m'],['الصادر',x=>x.kind=='out'?x.amount:0,'m'],['البيان',x=>x.note]],a,'created_at',draw)}
+/* ================= التقارير ================= */
+const own=a=>REP()?a.filter(x=>x.emp_id==ME.id):a;
+const MC=k=>[['التاريخ',m=>m.created_at,'d'],['المورد',m=>m.emp_name],['الصنف',m=>m.item_name],['الكمية',m=>qt(IT(m.item_id),m.qty_base)],['الكمية (أساسية)',m=>m.qty_base,'n'],['قيمة الشراء',m=>m.val_buy,'m'],[k=='sale'?'مبلغ البيع':'القيمة المتوقعة',m=>m.val_sell,'m'],...(k=='sale'?[['الربح',m=>m.val_sell-m.val_buy,'m'],['تم توريده',m=>m.dep_req?'نعم':'لا']]:[]),['المرجع',m=>m.ref]];
+const RQC=[['التاريخ',r=>r.created_at,'d'],['المورد',r=>r.emp_name],['المبلغ',r=>r.amount,'m'],['الطريقة',r=>r.method||''],['الحالة',r=>RS[r.status]],['البيان',r=>r.note]];
+const repMenu=()=>RP.menu('تقارير موردي المبيعات',[
+ ['الأصناف المصروفة','ما صُرف من المخزن للموردين',()=>[MC('issue'),own(S.rm).filter(m=>m.kind=='issue'),'created_at']],
+ ['المرتجعات','أصناف أُعيدت للمخزن',()=>[MC('return'),own(S.rm).filter(m=>m.kind=='return'),'created_at']],
+ ['المبيعات والأرباح','المباع من الأصناف المصروفة',()=>[MC('sale'),own(S.rm).filter(m=>m.kind=='sale'),'created_at']],
+ ['الأرصدة الحالية','المتبقي لدى كل مورد',()=>[[['المورد',r=>rn(r.emp_id)],['الصنف',r=>IT(r.item_id).name],['الكمية',r=>qt(IT(r.item_id),r.qty_base)],['الكمية (أساسية)',r=>r.qty_base,'n'],['قيمة الشراء',r=>cost(IT(r.item_id),r.qty_base),'m'],['المتوقع بيعه',r=>val(IT(r.item_id),r.qty_base),'m']],own(S.rs).filter(r=>r.qty_base>0),null]],
+ ['التوريدات','التوريد للخزينة الرئيسية',()=>[RQC,own(S.rq).filter(r=>r.kind=='deposit'),'created_at']],
+ ['المصروفات','طلبات المصروفات',()=>[RQC,own(S.rq).filter(r=>r.kind=='expense'),'created_at']],
+ ['طلبات الأصناف','طلبات الصرف والإرجاع',()=>[[['التاريخ',r=>r.created_at,'d'],['المورد',r=>r.emp_name],['النوع',r=>r.kind=='request'?'طلب أصناف':'إرجاع'],['الأصناف',r=>r.lines.map(l=>l.name+' × '+l.q+' '+l.unit).join('، ')],['القيمة المتوقعة',r=>r.exp,'m'],['الحالة',r=>RS[r.status]]],own(S.sr),'created_at']]]);
+</script></body></html>

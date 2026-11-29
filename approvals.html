@@ -1,0 +1,44 @@
+<!DOCTYPE html><html lang=ar dir=rtl><meta charset=utf-8><title>الاعتمادات</title><body><script src=config.js></script><script>
+let S={};
+(async()=>{if(await boot('الاعتمادات','ap.any'))load()})();
+const RS={pending:'بانتظار الاعتماد',approved:'معتمد',rejected:'مرفوض'};
+const tn=id=>S.tr.find(t=>t.id==id)?.name||'—',bal=id=>S.tx.filter(t=>t.treasury_id==id).reduce((a,t)=>a+(t.kind=='in'?1:-1)*t.amount,0),tro=()=>S.tr.map(t=>[t.id,t.name+' ('+money(bal(t.id))+')']);
+const val=(i,b)=>{const u=i.units_per_pack||1;return Math.floor(b/u)*spk(i)+(b%u)*(i.sell_unit||spk(i)/u)},cost=(i,b)=>b/(i.units_per_pack||1)*i.buy_price;
+const rqT=r=>r.kind=='deposit'?'توريد للخزينة الرئيسية':(r.detail?.fund?'تغذية مصروف':'مصروف');
+const sLines=r=>r.lines.map(l=>l.name+' × '+l.q+' '+l.unit).join('، ');
+async function load(){[S.rq,S.sr,S.tr,S.tx]=await Promise.all([db.list('requests'),db.list('stock_requests'),T.all(),db.list('treasury','?select=treasury_id,kind,amount')]);draw();badge()}
+function draw(){
+ const pq=S.rq.filter(r=>r.status=='pending'&&Auth.can('ac.approve')).map(r=>({t:r.created_at,who:r.emp_name,ty:rqT(r)+(r.method?' ('+r.method+')':''),det:r.note,amt:money(r.amount),src:'q',id:r.id,d:!!r.detail?.lines,dep:r.kind=='deposit'})),
+  ps=S.sr.filter(r=>r.status=='pending'&&Auth.can('rp.approve')).map(r=>({t:r.created_at,who:r.emp_name,ty:r.kind=='request'?'طلب أصناف':'إرجاع أصناف',det:sLines(r),amt:money(r.exp)+' (متوقع)',src:'s',id:r.id})),
+  all=[...pq,...ps].sort((a,b)=>a.t<b.t?1:-1);
+ const hist=[...S.rq.filter(r=>r.status!='pending').map(r=>[r.created_at,r.emp_name,rqT(r)+(r.method?' ('+r.method+')':''),r.note,money(r.amount),RS[r.status]]),...S.sr.filter(r=>r.status!='pending').map(r=>[r.created_at,r.emp_name,r.kind=='request'?'طلب أصناف':'إرجاع أصناف',sLines(r),money(r.exp),RS[r.status]])].sort((a,b)=>a[0]<b[0]?1:-1).slice(0,15);
+ $('app').innerHTML=ui.stats([['بانتظار اعتمادك',all.length],['توريدات للخزينة',pq.filter(x=>x.dep).length],['مصروفات وتغذية',pq.filter(x=>!x.dep).length],['طلبات أصناف وإرجاع',ps.length]])
+ +'<h3>الطلبات المعلقة</h3>'+(all.length?ui.table(['الوقت','مقدم الطلب','النوع','التفاصيل','المبلغ','الإجراء'],all.map(x=>[dt(x.t),x.who,x.ty,x.det,x.amt,{h:(x.d?bt('بيان المبيعات',`showDet(${x.id})`,'g'):'')+bt('اعتماد',`act('${x.src}',${x.id},1)`)+bt('رفض',`act('${x.src}',${x.id},0)`,'d')}])):'<div class=st><b>✓</b><span>لا توجد طلبات بانتظار الاعتماد</span></div>')
+ +'<h3>آخر ما تمت معالجته</h3>'+ui.table(['الوقت','مقدم الطلب','النوع','التفاصيل','المبلغ','الحالة'],hist.map(h=>[dt(h[0]),...h.slice(1)]))}
+const act=(s,id,ok)=>s=='q'?appr(id,ok):sap(id,ok);
+function showDet(id){const r=S.rq.find(x=>x.id==id),d=r.detail||{lines:[]};ui.show('بيان التوريد - '+esc(r.emp_name),'<small>المبالغ الموردة جاءت من بيع الأصناف التالية:</small>'+ui.table(['الصنف','الكمية المباعة','المبلغ'],d.lines.map(x=>[x.n,x.q,money(x.a)]))+'<h3>إجمالي المبيعات المرفقة: '+money(d.total||0)+'</h3>')}
+/* ---- اعتماد الطلبات المالية ---- */
+async function appr(id,ok){try{need('ac.approve');const r=(await db.list('requests','?select=*&id=eq.'+id))[0];if(!r||r.status!='pending')throw Error('تمت معالجة هذا الطلب');
+ if(ok&&r.detail?.fund)return apprFund(r);
+ if(ok){const b=await T.bal(r.treasury_id);if(b<r.amount)throw Error('رصيد الخزينة غير كافٍ: '+money(b));
+  if(r.kind=='deposit'){const m=S.tr.find(t=>t.kind=='main');if(!m)throw Error('لا توجد خزينة رئيسية');await T.tx(r.treasury_id,'out',r.amount,'توريد إلى '+m.name,'deposit');await T.tx(m.id,'in',r.amount,'توريد من '+r.emp_name+(r.method?' - '+r.method:''),'deposit')}
+  else await T.tx(r.treasury_id,'out',r.amount,r.note+' ('+r.emp_name+')','expense')}
+ if(!ok)await db.updw('rep_moves','?dep_req=eq.'+id,{dep_req:null});await db.upd('requests',id,{status:ok?'approved':'rejected'});toast('تم');load()}catch(e){toast(e.message,1)}}
+function apprFund(r){const bk=S.tr.find(t=>t.kind=='bank')||S.tr.find(t=>t.kind=='main');
+ ui.form('تغذية مصروف '+r.emp_name+' ('+money(r.amount)+(r.method?' - '+r.method:'')+')',[{k:'t',l:'اسحب المبلغ من خزينة',t:'select',o:tro(),v:bk?.id}],async o=>{need('ac.approve');const x=(await db.list('requests','?select=status&id=eq.'+r.id))[0];if(!x||x.status!='pending')throw Error('تمت معالجة هذا الطلب');
+  const b=await T.bal(+o.t);if(b<r.amount)throw Error('رصيد الخزينة المختارة غير كافٍ: '+money(b)+'. أودع فيها رصيداً أولاً أو اختر خزينة أخرى');
+  const m=r.method?' - '+r.method:'';await T.tx(+o.t,'out',r.amount,'تغذية مصروف '+r.emp_name+m,'transfer');await T.tx(r.treasury_id,'in',r.amount,'تغذية مصروف من '+tn(+o.t)+m,'transfer');await T.tx(r.treasury_id,'out',r.amount,r.note+' ('+r.emp_name+')','expense');await db.upd('requests',r.id,{status:'approved'})},'اعتماد وتغذية')}
+/* ---- اعتماد طلبات الأصناف والإرجاع ---- */
+async function sap(id,ok){try{need('rp.approve');const r=(await db.list('stock_requests','?select=*&id=eq.'+id))[0];if(!r||r.status!='pending')throw Error('تمت معالجة هذا الطلب');
+ if(ok){const o={};r.lines.forEach(l=>o[l.id]=(o[l.id]||0)+l.base);const L=Object.entries(o).map(([i,b])=>({id:+i,base:b})),by='اعتماد '+Auth.user().name;r.kind=='request'?await doIssue(r.emp_id,r.emp_name,L,by):await doReturn(r.emp_id,r.emp_name,L,by)}
+ await db.upd('stock_requests',id,{status:ok?'approved':'rejected'});toast('تم');load()}catch(e){toast(e.message,1)}}
+async function doIssue(eid,en,L,by){const its=await db.list('items','?select=*'),rs=await db.list('rep_stock','?select=*&emp_id=eq.'+eid);
+ for(const l of L){const i=its.find(x=>x.id==l.id);if(!i||i.stock_base<l.base)throw Error('رصيد المخزن غير كافٍ: '+(i?i.name:l.id))}
+ for(const l of L){const i=its.find(x=>x.id==l.id),r=rs.find(x=>x.item_id==l.id);await db.upd('items',i.id,{stock_base:i.stock_base-l.base});
+  r?await db.upd('rep_stock',r.id,{qty_base:r.qty_base+l.base}):await db.add('rep_stock',{emp_id:eid,item_id:i.id,qty_base:l.base});
+  await db.add('rep_moves',{emp_id:eid,emp_name:en,kind:'issue',item_id:i.id,item_name:i.name,unit:i.unit,qty_base:l.base,val_buy:cost(i,l.base),val_sell:val(i,l.base),ref:by})}}
+async function doReturn(eid,en,L,by){const its=await db.list('items','?select=*'),rs=await db.list('rep_stock','?select=*&emp_id=eq.'+eid);
+ for(const l of L){const r=rs.find(x=>x.item_id==l.id);if(!r||r.qty_base<l.base||!its.some(x=>x.id==l.id))throw Error('الكمية المرتجعة أكبر من المتبقي لدى المورد')}
+ for(const l of L){const i=its.find(x=>x.id==l.id),r=rs.find(x=>x.item_id==l.id);await db.upd('rep_stock',r.id,{qty_base:r.qty_base-l.base});await db.upd('items',i.id,{stock_base:i.stock_base+l.base});
+  await db.add('rep_moves',{emp_id:eid,emp_name:en,kind:'return',item_id:i.id,item_name:i.name,unit:i.unit,qty_base:l.base,val_buy:cost(i,l.base),val_sell:val(i,l.base),ref:by})}}
+</script></body></html>

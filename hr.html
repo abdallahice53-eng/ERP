@@ -1,0 +1,42 @@
+<!DOCTYPE html><html lang=ar dir=rtl><meta charset=utf-8><title>شؤون العاملين</title><body><script src=config.js></script><script>
+let S={};const D=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
+(async()=>{if(await boot('شؤون العاملين',''))load()})();
+const en=i=>S.em.find(e=>e.id==i)?.name||'—',tn=i=>S.tp.find(t=>t.id==i)?.name||'—';
+const dsum=t=>(t.days||[]).map(d=>D[d.day]+' '+d.from+'–'+d.to).join('، ');
+const stt=a=>{const t=tod();return a.to_d<t?'منتهي':a.from_d>t?'قادم':'جارٍ'};
+async function load(){[S.em,S.tp,S.as,S.at]=await Promise.all([db.list('employees','?select=id,code,name,role,perms,denied,active,vehicle&order=id'),db.list('shift_templates','?select=*&order=id'),db.list('shift_assign','?select=*&order=from_d.desc'),db.list('attendance')]);SCR?SCR():draw()}
+
+const tpT=a=>ui.table(['الجدول','الأيام والساعات','عدد المعيّنين',''],a.map(t=>[t.name,dsum(t),S.as.filter(x=>x.template_id==t.id).length,{h:Auth.can('hr.edit')?bt('تعديل',`tplF(${t.id})`,'g')+bt('حذف',`delTpl(${t.id})`,'d'):''}]));
+const asT=(a,all)=>ui.table([...(all?['الموظف']:[]),'الجدول','من','إلى','الحالة','الأيام',...(all?['']:[])],a.map(x=>{const t=S.tp.find(y=>y.id==x.template_id);return[...(all?[en(x.emp_id)]:[]),tn(x.template_id),x.from_d,x.to_d,stt(x),t?dsum(t):'',...(all?[{h:Auth.can('hr.edit')?bt('حذف',`delAs(${x.id})`,'d'):''}]:[])]}));
+const atT=(a,del)=>ui.find('atb')+'<div id=atb>'+ui.table(['الموظف','الحركة','الوقت',''],a.map(x=>[en(x.emp_id),x.kind=='in'?'حضور':'انصراف',dt(x.created_at),{h:del&&Auth.can('hr.edit')?bt('حذف',`delAt(${x.id})`,'d'):''}]))+'</div>';
+function draw(){const me=Auth.user(),mine=S.at.find(a=>a.emp_id==me.id&&ld(a.created_at)==tod()),on=mine?.kind=='in',my=S.as.filter(a=>a.emp_id==me.id&&stt(a)!='منتهي');
+ const st=Auth.can('hr.view')?ui.stats([['الموظفون',S.em.length],['جداول الورديات',S.tp.length],['التعيينات الجارية',S.as.filter(a=>stt(a)=='جارٍ').length],['حضور اليوم',new Set(S.at.filter(a=>a.kind=='in'&&ld(a.created_at)==tod()).map(a=>a.emp_id)).size]]):'';
+ $('app').innerHTML=st+ui.cards([{t:on?'سجّل انصرافك':'سجّل حضورك',d:'حالتك الآن: '+(on?'على رأس العمل':'خارج العمل'),f:mark},{t:'إنشاء جدول ورديات',d:'عدة أيام لكل يوم بداية ونهاية',p:'hr.edit',f:()=>tplF(0)},{t:'تعيين جدول لموظفين',d:'أكثر من موظف + فترة من/إلى',p:'hr.edit',f:asF},{t:'جداول الورديات',d:'عرض وتعديل وحذف',p:'hr.view',f:scrTp},{t:'التعيينات',d:'من يعمل بأي جدول وفي أي فترة',p:'hr.view',f:scrAs},{t:'سجل الحضور',d:'كل البصمات وحذفها',p:'hr.view',f:scrAt},{t:'الموظفون',d:'عرض وتعديل الصلاحيات',p:'hr.view',f:scrEm},{t:'إضافة موظف',d:'صلاحيات تلقائية حسب الدور',p:'hr.edit',f:()=>empForm()},{t:'التقارير',d:'حضور وساعات وورديات وموظفون',p:'hr.view',f:repMenu}])
+ +'<h3>ورديتي</h3>'+asT(my,false)+'<h3>آخر حركاتي</h3>'+atT(S.at.filter(a=>a.emp_id==me.id).slice(0,6),false)}
+function scrTp(){SCR=scrTp;screen('جداول الورديات',tpT(S.tp))}
+function scrAs(){SCR=scrAs;screen('التعيينات',asT(S.as,true))}
+function scrAt(){SCR=scrAt;screen('سجل الحضور',atT(S.at,true))}
+async function mark(){try{const me=Auth.user(),last=S.at.find(a=>a.emp_id==me.id&&ld(a.created_at)==tod());await db.add('attendance',{emp_id:me.id,kind:last?.kind=='in'?'out':'in'});toast('تم التسجيل');load()}catch(e){toast(e.message,1)}}
+function tplF(id){const t=id?S.tp.find(x=>x.id==id):null,g=d=>(t?.days||[]).find(x=>x.day==d);
+ ui.show(t?'تعديل جدول: '+esc(t.name):'جدول ورديات جديد','<label>اسم الجدول</label><input id=tn_n value="'+esc(t?.name)+'"><label>حدد الأيام وبداية ونهاية كل يوم</label>'+D.map((n,d)=>{const x=g(d);return `<div style="display:flex;gap:6px;align-items:center;margin:4px 0"><label class=chk style="min-width:95px;margin:0"><input type=checkbox id=td_${d}${x?' checked':''}>${n}</label><input type=time id=tf_${d} value="${x?.from||'09:00'}"><input type=time id=tt_${d} value="${x?.to||'17:00'}"></div>`}).join('')+`<p><button class=btn onclick=saveTpl(${id||0})>حفظ</button></p>`)}
+async function saveTpl(id){try{need('hr.edit');const name=$('tn_n').value.trim(),days=D.map((_,d)=>d).filter(d=>$('td_'+d).checked).map(d=>({day:d,from:$('tf_'+d).value,to:$('tt_'+d).value}));
+ if(!name)throw Error('أدخل اسم الجدول');if(!days.length)throw Error('اختر يوماً واحداً على الأقل');if(days.some(d=>!d.from||!d.to))throw Error('حدد بداية ونهاية كل يوم');
+ id?await db.upd('shift_templates',id,{name,days}):await db.add('shift_templates',{name,days});ui.close();toast('تم الحفظ');load()}catch(e){toast(e.message,1)}}
+async function delTpl(id){try{need('hr.edit');if(!confirm('حذف الجدول وكل تعييناته؟'))return;await db.del('shift_templates',id);toast('تم');load()}catch(e){toast(e.message,1)}}
+function asF(){if(!S.tp.length)return toast('أنشئ جدول ورديات أولاً',1);
+ ui.form('تعيين جدول لموظفين',[{k:'t',l:'الجدول',t:'select',o:S.tp.map(t=>[t.id,t.name])},{k:'e',l:'الموظفون (يمكن اختيار أكثر من واحد)',t:'checks',o:S.em.map(e=>[e.id,e.name])},{k:'f',l:'من تاريخ',t:'date',v:tod()},{k:'to',l:'إلى تاريخ',t:'date',v:tod()}],async o=>{need('hr.edit');
+  if(!o.e.length)throw Error('اختر موظفاً واحداً على الأقل');if(!o.f||!o.to||o.to<o.f)throw Error('التواريخ غير صحيحة');
+  for(const e of o.e){const c=S.as.find(a=>a.emp_id==e&&a.from_d<=o.to&&a.to_d>=o.f);if(c)throw Error(en(+e)+' لديه جدول «'+tn(c.template_id)+'» في نفس الفترة ('+c.from_d+' إلى '+c.to_d+')')}
+  await db.add('shift_assign',o.e.map(e=>({template_id:+o.t,emp_id:+e,from_d:o.f,to_d:o.to})))},'تعيين')}
+async function delAs(id){try{need('hr.edit');if(!confirm('حذف التعيين؟'))return;await db.del('shift_assign',id);toast('تم');load()}catch(e){toast(e.message,1)}}
+async function delAt(id){try{need('hr.edit');if(!confirm('حذف هذه البصمة؟'))return;await db.del('attendance',id);toast('تم الحذف');load()}catch(e){toast(e.message,1)}}
+const rlb=r=>ROLES.find(x=>x[0]==r)?.[1]||r;
+function scrEm(){SCR=scrEm;screen('الموظفون',ui.find('emt')+'<div id=emt>'+ui.table(['الكود','الاسم','الدور','السيارة','الحالة','الصلاحيات',''],S.em.map(e=>[e.code,e.name,rlb(e.role),e.vehicle||'',e.active?'نشط':'موقوف',e.role=='admin'?'الكل':effP(e).length,{h:Auth.can('hr.edit')?bt('تعديل',`empForm(S.em.find(x=>x.id==${e.id}))`,'g')+bt('حذف',`delEm(${e.id})`,'d'):''}]))+'</div>')}
+async function delEm(id){try{need('hr.edit');if(id==Auth.user().id)throw Error('لا يمكنك حذف حسابك');if(!confirm('حذف الموظف نهائياً؟ تُحذف ورديّاته وبصماته.'))return;await db.del('employees',id);toast('تم');load()}catch(e){toast(e.message,1)}}
+const hrs=()=>{const by={};[...S.at].sort((a,b)=>a.created_at<b.created_at?-1:1).forEach(a=>{const k=a.emp_id+'|'+ld(a.created_at),r=by[k]||(by[k]={created_at:a.created_at,emp:en(a.emp_id),h:0,i:null});if(a.kind=='in')r.i=new Date(a.created_at);else if(r.i){r.h+=(new Date(a.created_at)-r.i)/36e5;r.i=null}});return Object.values(by).map(r=>({...r,h:+r.h.toFixed(2)}))};
+const repMenu=()=>RP.menu('تقارير شؤون العاملين',[
+['الحضور والانصراف','كل البصمات',()=>[[['التاريخ',x=>x.created_at,'d'],['الموظف',x=>en(x.emp_id)],['الحركة',x=>x.kind=='in'?'حضور':'انصراف']],S.at,'created_at']],
+['ساعات العمل','ساعات كل موظف يومياً (جمّع حسب الموظف للإجمالي)',()=>[[['اليوم',r=>ld(r.created_at)],['الموظف',r=>r.emp],['الساعات',r=>r.h,'n']],hrs(),'created_at']],
+['تعيينات الورديات','من يعمل بأي جدول وفي أي فترة',()=>[[['الموظف',x=>en(x.emp_id)],['الجدول',x=>tn(x.template_id)],['من',x=>x.from_d],['إلى',x=>x.to_d],['الحالة',x=>stt(x)],['الأيام',x=>dsum(S.tp.find(t=>t.id==x.template_id)||{})]],S.as,'from_d']],
+['الموظفون','بيانات الموظفين وأدوارهم',()=>[[['الكود',e=>e.code],['الاسم',e=>e.name],['الدور',e=>rlb(e.role)],['السيارة',e=>e.vehicle||''],['الحالة',e=>e.active?'نشط':'موقوف'],['عدد الصلاحيات',e=>e.role=='admin'?'الكل':effP(e).length]],S.em,null]]]);
+</script></body></html>

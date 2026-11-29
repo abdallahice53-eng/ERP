@@ -1,0 +1,10 @@
+<!DOCTYPE html><html lang=ar dir=rtl><meta charset=utf-8><title>الرئيسية</title><body><script src=config.js></script><script>
+const M=[['warehouses.html','المخازن','الأصناف والفئات والأرصدة','wh.view'],['purchases.html','المشتريات','الموردون وعمليات الشراء','pu.view'],['approvals.html','الاعتمادات','الطلبات المعلقة بانتظارك','ap.any'],['sales.html','المبيعات','الفواتير والعملاء','sa.view'],['reps.html','موردو المبيعات','المخزون والطلبات والتوريد','rp.any'],['accounts.html','الحسابات','الخزينة والمصروفات والتقارير','ac.view'],['hr.html','شؤون العاملين','الحضور والورديات',''],['settings.html','الإعدادات','المستخدمون والصلاحيات','st.view']];
+(async()=>{if(await boot('الرئيسية','',1))load()})();
+async function load(){const st=[];let inv=[];
+ if(Auth.can('sa.view')){inv=(await db.list('invoices')).filter(v=>Auth.user().role!='rep'||v.emp_id==Auth.user().id);const t=inv.filter(v=>ld(v.created_at)==tod());st.push(['مبيعات اليوم',money(t.reduce((a,v)=>a+v.total,0))],['فواتير اليوم',t.length])}
+ if(Auth.can('ac.view')){const tr=await db.list('treasury');st.push(['رصيد الخزينة',money(tr.reduce((a,x)=>a+(x.kind=='in'?1:-1)*x.amount,0))])}
+ if(Auth.can('wh.view'))st.push(['عدد الأصناف',(await db.list('items','?select=id')).length]);
+ if(Auth.can('ap.any'))st.push(['طلبات بانتظار الاعتماد',await pendCount()]);
+ $('app').innerHTML=ui.stats(st)+ui.cards(M.map(m=>({t:m[1],d:m[2],p:m[3],f:()=>location=m[0]})))+(inv.length?'<h3>آخر الفواتير</h3>'+ui.table(['الكود','المبلغ','الدفع','الوقت'],inv.slice(0,6).map(v=>[v.code,money(v.total),v.pay_method,dt(v.created_at)])):'')}
+</script></body></html>
