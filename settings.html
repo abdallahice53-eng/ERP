@@ -14,7 +14,7 @@ function editU(id){empForm(S.us.find(x=>x.id==id))}
 async function delU(id){try{need('st.edit');if(id==Auth.user().id)throw Error('لا يمكنك حذف حسابك');if(!confirm('تأكيد الحذف؟'))return;await db.del('employees',id);await load();users()}catch(e){toast(e.message,1)}}
 const repMenu=()=>RP.menu('تقارير الإعدادات',[['المستخدمون','كل المستخدمين وأدوارهم',()=>[[['الكود',u=>u.code],['الاسم',u=>u.name],['الدور',u=>rl(u.role)],['السيارة',u=>u.vehicle||''],['الحالة',u=>u.active?'نشط':'موقوف'],['عدد الصلاحيات',u=>u.role=='admin'?'الكل':effP(u).length]],S.us,null]]]);
 /* ---- النسخ الاحتياطي وإعادة التهيئة ---- */
-const BK=['warehouses','categories','items','suppliers','customers','reps','invoices','payments','purchase_invoices','treasuries','treasury','requests','stock_requests','rep_stock','rep_moves','employees','shifts','shift_templates','shift_assign','attendance','settings'];
+const BK=['warehouses','categories','items','suppliers','customers','reps','invoices','payments','sales_returns','purchase_invoices','treasuries','treasury','requests','stock_requests','rep_stock','rep_moves','employees','shifts','shift_templates','shift_assign','attendance','settings'];
 async function allRows(t){let o=0,r=[];for(;;){const a=await db.list(t,`?select=*&order=id&limit=1000&offset=${o}`);r=r.concat(a);if(a.length<1000)return r;o+=1000}}
 async function pickFile(){const n='backup-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.json';
  if(window.showSaveFilePicker){try{return{h:await showSaveFilePicker({suggestedName:n,types:[{description:'نسخة احتياطية JSON',accept:{'application/json':['.json']}}]}),n}}catch(e){if(e.name=='AbortError')throw Error('تم إلغاء اختيار مكان الحفظ')}}
@@ -30,7 +30,7 @@ async function doReset(){try{const u=Auth.user();if(u.role!='admin')throw Error(
  if(!(await db.list('employees','?select=id&code=eq.'+encodeURIComponent(u.code)+'&pass_hash=eq.'+await sha(pw))).length)throw Error('كلمة المرور غير صحيحة');
  if(!(await db.list('employees','?select=id&code=eq.admin')).length)throw Error('حساب admin غير موجود، لن تتم التهيئة');
  st('جاري حفظ النسخة الاحتياطية...');await writeBackup(f);
- for(const t of ['rep_moves','rep_stock','stock_requests','requests','treasury','purchase_invoices','payments','invoices','attendance','shift_assign','shift_templates','shifts','items','categories','suppliers','customers','reps','treasuries','warehouses']){st('جاري الحذف: '+t);await db.delw(t,'?id=gt.0')}
+ for(const t of ['rep_moves','rep_stock','stock_requests','requests','treasury','purchase_invoices','sales_returns','payments','invoices','attendance','shift_assign','shift_templates','shifts','items','categories','suppliers','customers','reps','treasuries','warehouses']){st('جاري الحذف: '+t);await db.delw(t,'?id=gt.0')}
  st('جاري حذف الموظفين عدا admin...');await db.delw('employees','?code=neq.admin');
  await db.add('treasuries',[{name:'الخزينة الرئيسية',kind:'main'},{name:'خزينة التحويلات البنكية',kind:'bank'}]);
  await db.upd('settings',1,{company:'شركتي',discount_on:false,discount_type:'percent',print_size:'80'});

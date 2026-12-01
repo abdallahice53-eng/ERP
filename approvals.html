@@ -5,7 +5,7 @@ const RS={pending:'بانتظار الاعتماد',approved:'معتمد',reject
 const tn=id=>S.tr.find(t=>t.id==id)?.name||'—',bal=id=>S.tx.filter(t=>t.treasury_id==id).reduce((a,t)=>a+(t.kind=='in'?1:-1)*t.amount,0),tro=()=>S.tr.map(t=>[t.id,t.name+' ('+money(bal(t.id))+')']);
 const val=(i,b)=>{const u=i.units_per_pack||1;return Math.floor(b/u)*spk(i)+(b%u)*(i.sell_unit||spk(i)/u)},cost=(i,b)=>b/(i.units_per_pack||1)*i.buy_price;
 const rqT=r=>r.kind=='deposit'?'توريد للخزينة الرئيسية':(r.detail?.fund?'تغذية مصروف':'مصروف');
-const sLines=r=>r.lines.map(l=>l.name+' × '+l.q+' '+l.unit).join('، ');
+const sLines=r=>r.lines.map(l=>l.name+' × '+l.q+' '+l.unit+(l.p?' @'+l.p+'ج':'')).join('، ');
 async function load(){[S.rq,S.sr,S.tr,S.tx]=await Promise.all([db.list('requests'),db.list('stock_requests'),T.all(),db.list('treasury','?select=treasury_id,kind,amount')]);draw();badge()}
 function draw(){
  const pq=S.rq.filter(r=>r.status=='pending'&&Auth.can('ac.approve')).map(r=>({t:r.created_at,who:r.emp_name,ty:rqT(r)+(r.method?' ('+r.method+')':''),det:r.note,amt:money(r.amount),src:'q',id:r.id,d:!!r.detail?.lines,dep:r.kind=='deposit'})),
