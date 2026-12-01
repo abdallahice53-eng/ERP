@@ -2,7 +2,7 @@
 let S={},cart=[];
 (async()=>{if(await boot('المشتريات','pu.view'))load()})();
 const W=i=>S.wh.find(x=>x.id==i),sn=i=>S.sup.find(s=>s.id==i)?.name||'—';
-async function load(){[S.sup,S.it,S.cat,S.wh,S.pi,S.tr]=await Promise.all([db.list('suppliers'),db.list('items'),db.list('categories'),db.list('warehouses'),db.list('purchase_invoices'),T.all()]);SCR?SCR():draw()}
+async function load(){[S.sup,S.it,S.cat,S.wh,S.pi,S.tr]=await Promise.all([db.list('suppliers'),db.list('items'),db.list('categories'),db.list('warehouses'),db.list('purchase_invoices'),T.all()]);SCR?SCR():draw();if(!window.H0){H0=1;if(location.hash=='#new')newPu()}}
 const pTbl=a=>ui.find('ptb')+'<div id=ptb>'+ui.table(['الكود','المورد','الأصناف','الإجمالي','المنفذ','الوقت',''],a.map(v=>[v.code,sn(v.supplier_id),v.lines.map(l=>l.name).join('، '),money(v.total),v.emp_name,dt(v.created_at),{h:bt('طباعة',`pPrint(${v.id})`,'g')+(Auth.can('pu.del')?bt('حذف',`pDel(${v.id})`,'d'):'')}]))+'</div>';
 function draw(){const t=S.pi.filter(p=>ld(p.created_at)==tod());
  $('app').innerHTML=ui.stats([['الموردون',S.sup.length],['فواتير المشتريات',S.pi.length],['إجمالي المشتريات',money(S.pi.reduce((a,p)=>a+p.total,0))],['مشتريات اليوم',money(t.reduce((a,p)=>a+p.total,0))]])
@@ -23,10 +23,10 @@ function pvs(){$('pv_ns').innerHTML=$('pv_s').value=='+'?'<label>اسم المو
 const pit=()=>{const k=$('pv_i').value.trim().toLowerCase();return S.it.find(i=>i.code.toLowerCase()==k||i.name.toLowerCase()==k)};
 function pck(){const t=$('pv_i').value.trim(),i=pit(),x=$('pv_info');if(!t){x.innerHTML='';return}
  if(i){$('pv_p').value=i.buy_price;x.innerHTML=`<small>موجود: ${esc(i.name)} — الرصيد ${stk(i)} — سعر الشراء الحالي ${money(i.buy_price)}</small><label>تطبيق سعر الشراء الجديد على</label><select id=pv_m><option value=all>كامل المخزون (الحالي والمضاف)</option><option value=new>الكمية المضافة فقط (متوسط مرجّح)</option></select>`}
- else x.innerHTML=`<small>صنف جديد «${esc(t)}» — حدد فئته (تحدد المخزن) وبياناته</small><label>الفئة</label><select id=pv_c>${op(S.cat.map(c=>[c.id,W(c.warehouse_id)?.name+' / '+cname(S.cat,c.id)]))}</select><label>الوحدة</label><select id=pv_u>${op(['قطعة','كرتونة','علبة','شيكارة','كيلو'].map(x=>[x,x]))}</select><label>عدد الفردي داخل الوحدة</label><input id=pv_n type=number value=1><label>سعر بيع الجملة</label><input id=pv_sp type=number><label>سعر بيع الفردي (فارغ = تلقائي)</label><input id=pv_se type=number>`}
+ else x.innerHTML=`<small>صنف جديد «${esc(t)}» — حدد فئته (تحدد المخزن) وبياناته</small><label>الفئة</label><select id=pv_c>${op(S.cat.map(c=>[c.id,W(c.warehouse_id)?.name+' / '+cname(S.cat,c.id)]))}</select><label>الوحدة</label><select id=pv_u>${op(['قطعة','كرتونة','علبة','شيكارة','كيلو'].map(x=>[x,x]))}</select><label>عدد الفردي داخل الوحدة</label><input id=pv_n type=number value=1><label>سعر البيع (للوحدة الإجمالية)</label><input id=pv_sp type=number><label>سعر بيع الجملة (للوحدة الإجمالية)</label><input id=pv_sw type=number><label>سعر بيع الفردي (فارغ = تلقائي)</label><input id=pv_se type=number>`}
 function addPL(){const t=$('pv_i').value.trim(),i=pit(),q=+$('pv_q').value,pv=$('pv_p').value,p=+pv;if(!t||!(q>0)||pv===''||!(p>=0))return toast('أكمل الصنف والكمية والسعر',1);
  if(i)cart.push({id:i.id,name:i.name,unit:i.unit,q,p,mode:$('pv_m').value,upp:i.units_per_pack||1});
- else{if(!S.cat.length)return toast('أنشئ فئة من شاشة المخازن أولاً',1);if(cart.some(l=>!l.id&&l.name==t))return toast('هذا الصنف الجديد مضاف بالفعل',1);const c=S.cat.find(x=>x.id==$('pv_c').value),upp=Math.max(1,+$('pv_n').value||1),sp=+$('pv_sp').value||0;cart.push({id:null,name:t,unit:$('pv_u').value,q,p,upp,nc:c.id,sp,se:+$('pv_se').value||sp/upp})}
+ else{if(!S.cat.length)return toast('أنشئ فئة من شاشة المخازن أولاً',1);if(cart.some(l=>!l.id&&l.name==t))return toast('هذا الصنف الجديد مضاف بالفعل',1);const c=S.cat.find(x=>x.id==$('pv_c').value),upp=Math.max(1,+$('pv_n').value||1),sp=+$('pv_sp').value||0;cart.push({id:null,name:t,unit:$('pv_u').value,q,p,upp,nc:c.id,sp,sw:+$('pv_sw').value||0,se:+$('pv_se').value||sp/upp})}
  $('pv_i').value='';$('pv_p').value='';$('pv_info').innerHTML='';rc()}
 const tot=()=>cart.reduce((a,l)=>a+l.q*l.p,0);
 function rc(){$('pv_cart').innerHTML=ui.table(['الصنف','الوحدة','الكمية','السعر','الإجمالي','',''],cart.map((l,k)=>[l.name,l.unit,l.q,l.p,money(l.q*l.p),l.id?(l.mode=='all'?'سعر للكل':'متوسط مرجّح'):'صنف جديد',{h:bt('×',`cart.splice(${k},1);rc()`,'d')}]));$('pv_tot').textContent='الإجمالي: '+money(tot())}
@@ -39,7 +39,7 @@ async function savePu(){try{need('pu.add');if(!cart.length)throw Error('الفا
  const its=await db.list('items','?select=*'),lines=[];
  for(const l of cart){let id=l.id;const base=Math.round(l.q*l.upp);
   if(id){const i=its.find(x=>x.id==id),op0=i.stock_base/(i.units_per_pack||1);let bp=l.p;if(l.mode=='new'&&op0+l.q>0)bp=(op0*i.buy_price+l.q*l.p)/(op0+l.q);bp=+bp.toFixed(4);await db.upd('items',id,{stock_base:i.stock_base+base,buy_price:bp});i.stock_base+=base;i.buy_price=bp}
-  else{const m=mkCode(S.wh,S.cat,its,l.nc),r=(await db.add('items',{code:m.code,code_seq:m.seq,name:l.name,category_id:l.nc,warehouse_id:m.wid,unit:l.unit,units_per_pack:l.upp,buy_price:l.p,sell_pack:l.sp,sell_unit:l.se,stock_base:base}))[0];id=r.id;its.push(r)}
+  else{const m=mkCode(S.wh,S.cat,its,l.nc),r=(await db.add('items',{code:m.code,code_seq:m.seq,name:l.name,category_id:l.nc,warehouse_id:m.wid,unit:l.unit,units_per_pack:l.upp,buy_price:l.p,sell_pack:l.sp,sell_whole:l.sw||0,sell_unit:l.se,stock_base:base}))[0];id=r.id;its.push(r)}
   lines.push({id,name:l.name,unit:l.unit,q:l.q,p:l.p,base})}
  const code='PUR-'+Date.now().toString().slice(-7),row=(await db.add('purchase_invoices',{code,supplier_id:+sid,total,treasury_id:tid,emp_name:Auth.user().name,lines}))[0];
  if(tid)await T.tx(tid,'out',total,'مشتريات '+code,'purchase',code);

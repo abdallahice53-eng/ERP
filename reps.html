@@ -1,5 +1,6 @@
 <!DOCTYPE html><html lang=ar dir=rtl><meta charset=utf-8><title>موردو المبيعات</title><body><script src=config.js></script><script>
 let S={tx:[]},cart=[],ME,MY,CM;
+const cnm=i=>LG.d.cus.find(c=>c.id==i)?.name||'—',owe=e=>LG.d.inv.filter(v=>v.emp_id==e).reduce((a,v)=>a+LG.rem(v),0);
 const REP=()=>!Auth.can('rp.view');
 (async()=>{if(await boot('موردو المبيعات','rp.any'))load()})();
 const RS={pending:'بانتظار الاعتماد',approved:'معتمد',rejected:'مرفوض'};
@@ -11,19 +12,19 @@ const pend=()=>S.sr.filter(r=>r.status=='pending').length;
 async function load(){ME=Auth.user();const q=REP()?'&emp_id=eq.'+ME.id:'';
  [S.it,S.em,S.rs,S.rm,S.sr,S.rq,S.tr,S.tx]=await Promise.all([db.list('items'),db.list('employees','?select=id,code,name,vehicle&role=eq.rep&order=id'),db.list('rep_stock','?select=*'+q),db.list('rep_moves','?select=*&order=id.desc'+q),db.list('stock_requests','?select=*&order=id.desc'+q),db.list('requests','?select=*&order=id.desc'+q),T.all(),REP()?[]:db.list('treasury','?select=treasury_id,kind,amount')]);
  if(REP()){MY=await T.mine();S.bal=await T.bal(MY.id);if(!S.em.some(e=>e.id==ME.id))S.em.push({id:ME.id,name:ME.name,code:ME.code})}
- SCR?SCR():draw()}
+ await LG.load();SCR?SCR():draw()}
 function draw(){REP()?drawR():drawM()}
 /* ================= واجهة المدير ================= */
 function drawM(){const E=S.em;
- $('app').innerHTML=ui.stats([['موردو المبيعات',E.length],['أصناف لدى الموردين (متوقع بيعها)',money(E.reduce((a,e)=>a+hv(e.id),0))],['إجمالي مبيعات الموردين',money(E.reduce((a,e)=>a+sold(e.id),0))],['طلبات أصناف معلقة',pend()]])
- +ui.cards([{t:'صرف أصناف لمورد',d:'تحويل مباشر من المخزن لمورد معيّن',p:'rp.issue',f:issF},{t:'طلبات الأصناف والإرجاع ('+pend()+')',d:'اعتماد أو رفض',p:'rp.approve',f:scrSr},{t:'الأصناف المصروفة',d:'سجل الصرف لكل الموردين',f:()=>scrMv('issue','الأصناف المصروفة')},{t:'المرتجعات',d:'أصناف أُعيدت للمخزن',f:()=>scrMv('return','المرتجعات')},{t:'التقارير',d:'مصروف ومباع ومتبقي وتوريدات',f:repMenu}])
- +'<h3>موردو المبيعات</h3>'+ui.table(['الكود','الاسم','السيارة','المتبقي لديه (متوقع بيعه)','المباع','رصيد الخزينة',''],E.map(e=>[e.code,e.name,e.vehicle||'',money(hv(e.id)),money(sold(e.id)),money(balOf(e.id)),{h:bt('معاملاته',`repDet(${e.id})`)}]))}
+ $('app').innerHTML=ui.stats([['موردو المبيعات',E.length],['أصناف لديهم (متوقع بيعها)',money(E.reduce((a,e)=>a+hv(e.id),0))],['إجمالي مبيعاتهم',money(E.reduce((a,e)=>a+sold(e.id),0))],['المتبقي على عملائهم',money(E.reduce((a,e)=>a+owe(e.id),0))],['طلبات أصناف معلقة',pend()]])
+ +'<h3 class=sec>العمليات</h3>'+ui.cards([{t:'صرف أصناف لمورد',d:'تحويل مباشر من المخزن',i:'req',p:'rp.issue',f:issF},{t:'طلبات الأصناف والإرجاع',d:'اعتماد أو رفض',i:'tick',b:pend(),p:'rp.approve',f:scrSr},{t:'المتبقي على العملاء',d:'مبالغ لم تُحصَّل بعد',i:'debt',f:()=>LG.debts(1)},{t:'كل العملاء وأرصدتهم',d:'سجل كل عميل',i:'users',f:()=>LG.debts(0)},{t:'الأصناف المصروفة',d:'سجل الصرف',i:'box',f:()=>scrMv('issue','الأصناف المصروفة')},{t:'المرتجعات',d:'أصناف أُعيدت للمخزن',i:'ret',f:()=>scrMv('return','المرتجعات')},{t:'التقارير',d:'مصروف ومباع ومتبقي وتوريدات',i:'chart',f:repMenu}])
+ +'<h3>موردو المبيعات</h3>'+ui.table(['الكود','الاسم','السيارة','المتبقي لديه (متوقع بيعه)','المباع','المتبقي على عملائه','رصيد الخزينة',''],E.map(e=>[e.code,e.name,e.vehicle||'',money(hv(e.id)),money(sold(e.id)),money(owe(e.id)),money(balOf(e.id)),{h:bt('معاملاته',`repDet(${e.id})`)}]))}
 const mvT=a=>ui.table(['الوقت','المورد','الصنف','الكمية','قيمة الشراء','المتوقع / المباع','المرجع'],a.map(m=>[dt(m.created_at),m.emp_name,m.item_name,qt(IT(m.item_id),m.qty_base),money(m.val_buy),money(m.val_sell),m.ref]));
 function scrMv(k,t){SCR=()=>scrMv(k,t);screen(t,ui.find('mvt')+'<div id=mvt>'+mvT(S.rm.filter(m=>m.kind==k))+'</div>')}
 function repDet(id){SCR=()=>repDet(id);const e=S.em.find(x=>x.id==id),h=hold(id),k=x=>mvT(S.rm.filter(m=>m.emp_id==id&&m.kind==x));
- screen('معاملات: '+esc(e.name),ui.stats([['المتبقي لديه (متوقع بيعه)',money(hv(id))],['إجمالي ما صُرف (شراء)',money(S.rm.filter(m=>m.emp_id==id&&m.kind=='issue').reduce((a,m)=>a+m.val_buy,0))],['المباع',money(sold(id))],['رصيد خزينته',money(balOf(id))]])
+ screen('معاملات: '+esc(e.name),ui.stats([['المتبقي لديه (متوقع بيعه)',money(hv(id))],['إجمالي ما صُرف (شراء)',money(S.rm.filter(m=>m.emp_id==id&&m.kind=='issue').reduce((a,m)=>a+m.val_buy,0))],['المباع',money(sold(id))],['رصيد خزينته',money(balOf(id))],['المتبقي على عملائه',money(owe(id))]])
  +'<h3>الأصناف الحالية لديه</h3>'+ui.table(['الصنف','الكمية','القيمة المتوقعة'],h.map(r=>[IT(r.item_id).name,qt(IT(r.item_id),r.qty_base),money(val(IT(r.item_id),r.qty_base))]))
- +'<h3>الأصناف المصروفة</h3>'+k('issue')+'<h3>المرتجعات</h3>'+k('return')+'<h3>المباع</h3>'+k('sale'))}
+ +'<h3>الأصناف المصروفة</h3>'+k('issue')+'<h3>المرتجعات</h3>'+k('return')+'<h3>المباع</h3>'+k('sale')+'<h3>فواتيره وما تم تحصيله</h3>'+ui.table(['الكود','العميل','الإجمالي','المدفوع','المتبقي','الحالة'],LG.d.inv.filter(v=>v.emp_id==id).map(v=>[v.code,cnm(v.customer_id),money(v.total),money(LG.paid(v)),money(LG.rem(v)),LG.st(v)])))}
 function scrSr(){SCR=scrSr;screen('طلبات الأصناف والإرجاع',ui.table(['الوقت','المورد','النوع','الأصناف','القيمة المتوقعة','الحالة',''],S.sr.map(r=>[dt(r.created_at),r.emp_name,r.kind=='request'?'طلب أصناف':'إرجاع',r.lines.map(l=>l.name+' × '+l.q+' '+l.unit).join('، '),money(r.exp),RS[r.status],{h:r.status=='pending'&&Auth.can('rp.approve')?bt('اعتماد',`sap(${r.id},1)`)+bt('رفض',`sap(${r.id},0)`,'d'):''}])))}
 async function sap(id,ok){try{need('rp.approve');const r=(await db.list('stock_requests','?select=*&id=eq.'+id))[0];if(!r||r.status!='pending')throw Error('تمت معالجة هذا الطلب');
  if(ok){const o={};r.lines.forEach(l=>o[l.id]=(o[l.id]||0)+l.base);const L=Object.entries(o).map(([i,b])=>({id:+i,base:b}));r.kind=='request'?await doIssue(r.emp_id,r.emp_name,L,'اعتماد '+ME.name):await doReturn(r.emp_id,r.emp_name,L,'اعتماد '+ME.name)}
@@ -52,9 +53,12 @@ function issF(){if(!S.em.length)return toast('لا يوجد موردو مبيع�
  ui.show('صرف أصناف لمورد مبيعات','<label>المورد</label><select id=is_r>'+op(S.em.map(e=>[e.id,e.name+' ('+e.code+')']))+'</select>'+cartUI(S.it,'saveIss()','تحويل الأصناف للمورد'));ccr()}
 async function saveIss(){try{need('rp.issue');if(!cart.length)throw Error('السلة فارغة');const e=+$('is_r').value;await doIssue(e,rn(e),agg(),'صرف بواسطة '+ME.name);ui.close();toast('تم الصرف وتسجيله في معاملات المورد');load()}catch(e){toast(e.message,1)}}
 /* ================= واجهة مورد المبيعات ================= */
-function drawR(){const me=ME.id,pd=pend()+S.rq.filter(r=>r.status=='pending').length;
- $('app').innerHTML=ui.stats([['قيمة مخزوني (متوقع بيعه)',money(hv(me))],['إجمالي مبيعاتي',money(sold(me))],['رصيد خزينتي',money(S.bal)],['طلبات معلقة',pd]])
- +ui.cards([{t:'فاتورة بيع',d:'البيع من مخزوني',f:()=>location='sales.html'},{t:'طلب أصناف من المخزن',d:'تُصرف بعد اعتماد المدير',p:'rp.self',f:reqI},{t:'إرجاع أصناف للمخزن',d:'المتبقي لديك، بعد الاعتماد',p:'rp.self',f:retI},{t:'توريد للخزينة الرئيسية',d:'مع بيان المبيعات، بعد الاعتماد',p:'rp.self',f:depF},{t:'طلب صرف مصروف',d:'بنزين أو أكل، بعد الاعتماد',p:'rp.self',f:expF},{t:'طلباتي',d:'حالة كل الطلبات',f:scrMy},{t:'كشف خزينتي',d:'كل حركات خزينتي',f:statF},{t:'التقارير',d:'مبيعاتي ومخزوني وتوريداتي',f:repMenu}])
+function drawR(){const me=ME.id,pd=pend()+S.rq.filter(r=>r.status=='pending').length,ow=LG.d.inv.reduce((a,v)=>a+LG.rem(v),0);
+ $('app').innerHTML=ui.stats([['قيمة مخزوني',money(hv(me))],['إجمالي مبيعاتي',money(sold(me))],['رصيد خزينتي',money(S.bal)],['المتبقي على عملائي',money(ow)],['طلبات معلقة',pd]])
+ +'<h3 class=sec>البيع والتحصيل</h3>'+ui.cards([{t:'فاتورة بيع',d:'بيع كامل أو دفع جزء',i:'inv',f:()=>location='sales.html#new'},{t:'تحصيل من عميل',d:'سداد جزء من المتبقي',i:'cash',f:()=>LG.debts(1)},{t:'عملائي',d:'سجل كل عميل وما عليه',i:'users',f:()=>LG.debts(0)}])
+ +'<h3 class=sec>المخزون</h3>'+ui.cards([{t:'طلب أصناف',d:'بعد اعتماد المدير',i:'req',p:'rp.self',f:reqI},{t:'إرجاع أصناف',d:'المتبقي لديك',i:'ret',p:'rp.self',f:retI}],1)
+ +'<h3 class=sec>المال</h3>'+ui.cards([{t:'توريد للخزينة',d:'مع بيان المبيعات',i:'dep',p:'rp.self',f:depF},{t:'طلب مصروف',d:'بنزين أو أكل',i:'coin',p:'rp.self',f:expF},{t:'كشف خزينتي',d:'كل حركاتي',i:'stmt',f:statF}],1)
+ +'<h3 class=sec>المتابعة</h3>'+ui.cards([{t:'طلباتي',d:'حالة كل الطلبات',i:'list',b:pd,f:scrMy},{t:'التقارير',d:'مبيعاتي ومخزوني وتوريداتي',i:'chart',f:repMenu}],1)
  +'<h3>مخزوني الحالي</h3>'+ui.table(['الصنف','الكمية','المتوقع من بيعه'],hold(me).map(r=>[IT(r.item_id).name,qt(IT(r.item_id),r.qty_base),money(val(IT(r.item_id),r.qty_base))]))}
 function reqI(){CM='req';cart=[];ui.show('طلب أصناف من المخزن',cartUI(S.it,"saveSr('request')",'إرسال الطلب للمدير'));ccr()}
 function retI(){CM='ret';cart=[];ui.show('إرجاع أصناف للمخزن الرئيسي',cartUI(hold(ME.id).map(r=>IT(r.item_id)),"saveSr('return')",'إرسال الإرجاع للاعتماد'));ccr()}
@@ -82,5 +86,6 @@ const repMenu=()=>RP.menu('تقارير موردي المبيعات',[
  ['الأرصدة الحالية','المتبقي لدى كل مورد',()=>[[['المورد',r=>rn(r.emp_id)],['الصنف',r=>IT(r.item_id).name],['الكمية',r=>qt(IT(r.item_id),r.qty_base)],['الكمية (أساسية)',r=>r.qty_base,'n'],['قيمة الشراء',r=>cost(IT(r.item_id),r.qty_base),'m'],['المتوقع بيعه',r=>val(IT(r.item_id),r.qty_base),'m']],own(S.rs).filter(r=>r.qty_base>0),null]],
  ['التوريدات','التوريد للخزينة الرئيسية',()=>[RQC,own(S.rq).filter(r=>r.kind=='deposit'),'created_at']],
  ['المصروفات','طلبات المصروفات',()=>[RQC,own(S.rq).filter(r=>r.kind=='expense'),'created_at']],
+ ['مديونيات العملاء','الفواتير المتبقي عليها مبالغ',()=>[[['التاريخ',v=>v.created_at,'d'],['الفاتورة',v=>v.code],['العميل',v=>cnm(v.customer_id)],['مورد المبيعات',v=>v.emp_name],['الإجمالي',v=>v.total,'m'],['المدفوع',v=>LG.paid(v),'m'],['المتبقي',v=>LG.rem(v),'m'],['الحالة',v=>LG.st(v)]],LG.d.inv,'created_at']],
  ['طلبات الأصناف','طلبات الصرف والإرجاع',()=>[[['التاريخ',r=>r.created_at,'d'],['المورد',r=>r.emp_name],['النوع',r=>r.kind=='request'?'طلب أصناف':'إرجاع'],['الأصناف',r=>r.lines.map(l=>l.name+' × '+l.q+' '+l.unit).join('، ')],['القيمة المتوقعة',r=>r.exp,'m'],['الحالة',r=>RS[r.status]]],own(S.sr),'created_at']]]);
 </script></body></html>

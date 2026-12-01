@@ -55,7 +55,7 @@ const fl = (i, id) => [...document.querySelectorAll('#' + id + ' tr+tr')].forEac
 let SCR = null;
 const screen = (t, h) => { $('app').innerHTML = `<p><button class="btn g" onclick="SCR=null;draw()">← رجوع</button></p><h3>${t}</h3>${h}`; scrollTo(0, 0); };
 function printDoc(v, label, party) {
-  printHTML(`<h4>${esc(v.code)}</h4><h2>${esc(CO.company || '')}</h2><p>${label}: ${esc(party)}<br>المنفذ: ${esc(v.emp_name)}<br>${dt(v.created_at)}</p><table><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${v.lines.map(l => `<tr><td>${esc(l.name)}</td><td>${l.q} ${esc(l.unit)}</td><td>${l.p}</td><td>${+(l.q * l.p).toFixed(2)}</td></tr>`).join('')}</table>${v.discount ? `<p>الخصم: ${v.discount}</p>` : ''}<h3>الإجمالي: ${money(v.total)}</h3>${v.pay_method ? `<p>الدفع: ${esc(v.pay_method)}</p>` : ''}`);
+  printHTML(`<h4>${esc(v.code)}</h4><h2>${esc(CO.company || '')}</h2><p>${label}: ${esc(party)}<br>المنفذ: ${esc(v.emp_name)}<br>${dt(v.created_at)}</p><table><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${v.lines.map(l => `<tr><td>${esc(l.name)}</td><td>${l.q} ${esc(l.unit)}</td><td>${l.p}</td><td>${+(l.q * l.p).toFixed(2)}</td></tr>`).join('')}</table>${v.discount ? `<p>الخصم: ${v.discount}</p>` : ''}<h3>الإجمالي: ${money(v.total)}</h3>${v.paid != null && v.paid < v.total ? `<p>المدفوع: ${money(v.paid)}<br><b>المتبقي: ${money(v.total - v.paid)}</b></p>` : ''}${v.pay_method ? `<p>الدفع: ${esc(v.pay_method)}</p>` : ''}`);
 }
 /* --- الخزائن --- */
 const T = {
@@ -102,7 +102,17 @@ input,select{width:100%;padding:8px;border:1px solid var(--line);border-radius:6
 nav{display:flex;gap:4px;overflow-x:auto;background:var(--soft);padding:6px 10px;position:sticky;top:0;z-index:3;border-bottom:1px solid var(--line)}nav a{padding:7px 14px;border-radius:6px;text-decoration:none;color:var(--ink);white-space:nowrap}nav a.on{background:var(--main);color:#fff}
 .wcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px}.wc{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px}.wc h4{margin:0 0 8px;color:var(--main)}.wc .m{display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:13px;margin-bottom:8px}.wc .m span{background:var(--soft);padding:4px 8px;border-radius:6px}.sm{padding:4px 10px;font-size:13px;margin:1px}
 #toast{position:fixed;bottom:16px;left:50%;transform:translate(-50%,90px);background:var(--ink);color:#fff;padding:10px 18px;border-radius:8px;transition:.25s;z-index:9}#toast.on{transform:translate(-50%,0)}#toast.bad{background:var(--bad)}
-.fb{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-bottom:8px}.fb label{margin:0 0 2px}`;
+.fb{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-bottom:8px}.fb label{margin:0 0 2px}
+.cards.tl{grid-template-columns:repeat(3,1fr);gap:12px}
+.tile{position:relative;background:#fff;border:1.5px solid var(--line);border-radius:22px;padding:18px 6px 14px;display:flex;flex-direction:column;align-items:center;gap:10px;font:inherit;color:var(--ink);cursor:pointer;box-shadow:0 1px 2px #0000000a;transition:.15s}
+.tile:hover,.tile:active{border-color:var(--main);box-shadow:0 6px 16px #0000001a;transform:translateY(-2px)}
+.tile .ib{width:62px;height:62px;border-radius:19px;background:color-mix(in srgb,var(--main) 11%,#fff);display:grid;place-items:center;color:var(--main)}
+.tile .ib svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.tile b{font-size:15px;line-height:1.3;text-align:center}
+.tile small{display:none;color:#778;font-size:12px;text-align:center}
+.tb{position:absolute;top:8px;inset-inline-start:8px;background:#d62d2d;color:#fff;border-radius:11px;min-width:22px;padding:0 6px;font:700 12px/22px Tajawal,sans-serif;text-align:center;font-style:normal}
+.sec{border-inline-start:5px solid var(--main);padding-inline-start:10px;margin:22px 0 12px}
+@media(min-width:720px){.cards.tl{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.tile small{display:block}}`;
 function skin() {
   if (localStorage.th) document.documentElement.style.setProperty('--main', localStorage.th);
   document.head.insertAdjacentHTML('beforeend', `<meta name=viewport content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap" rel=stylesheet><style>${CSS}</style>`);
@@ -114,7 +124,8 @@ const themeUI = () => ui.show('ألوان الموقع', PAL.map(c => `<span cla
 let CB = [], CO = {};
 const ui = {
   stats: a => `<div class=stats>${a.map(([l, v]) => `<div class=st><b>${v}</b><span>${l}</span></div>`).join('')}</div>`,
-  cards(a) { a = a.filter(c => !c.p || Auth.can(c.p)); CB = a.map(c => c.f); return `<div class=cards>${a.map((c, i) => `<button class=cd onclick="CB[${i}]()"><b>${c.t}</b><small>${c.d || ''}</small></button>`).join('')}</div>`; },
+  cards(a, add) { a = a.filter(c => !c.p || Auth.can(c.p)); const o = add ? CB.length : (CB = [], 0); a.forEach(c => CB.push(c.f)); const tl = a.some(c => c.i);
+    return `<div class="cards${tl ? ' tl' : ''}">${a.map((c, i) => tl ? `<button class=tile onclick="CB[${o + i}]()"><span class=ib>${ico(c.i)}</span><b>${c.t}</b><small>${c.d || ''}</small>${c.b ? `<i class=tb>${c.b}</i>` : ''}</button>` : `<button class=cd onclick="CB[${o + i}]()"><b>${c.t}</b><small>${c.d || ''}</small></button>`).join('')}</div>`; },
   table: (h, rows) => `<div class=tw><table><tr>${h.map(x => `<th>${x}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${c && c.h !== undefined ? c.h : esc(c)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan=${h.length}>لا توجد بيانات</td></tr>`}</table></div>`,
   show(t, html) { $('md').innerHTML = `<div class=box><h3>${t}</h3>${html}<p><button class="btn g" onclick="ui.close()">إغلاق</button></p></div>`; $('md').classList.add('on'); },
   close() { $('md').classList.remove('on'); },
@@ -260,6 +271,95 @@ const ld = s => { if (typeof s == 'string' && s.length == 10) return s; const d 
 /* --- إشعارات الاعتمادات --- */
 async function pendCount() { let n = 0; try { if (Auth.can('ac.approve')) n += (await db.list('requests', '?select=id&status=eq.pending')).length; if (Auth.can('rp.approve')) n += (await db.list('stock_requests', '?select=id&status=eq.pending')).length; } catch (e) {} return n; }
 async function badge() { const n = await pendCount(), b = $('apb'); if (b) { b.textContent = n; b.style.display = n ? 'inline-block' : 'none'; } const k = +(sessionStorage.apn || 0); if (n > k && $('toast')) toast('لديك ' + n + ' طلب بانتظار الاعتماد'); sessionStorage.apn = n; }
+
+
+/* --- الأيقونات (SVG) --- */
+const ICO = {
+  inv: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  box: '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+  cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a2 2 0 002 1.6h8.1a2 2 0 002-1.5L21.5 8H6"/>',
+  tick: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 12l2 2 4-4"/>',
+  truck: '<path d="M2 6h11v10H2zM13 9h4l4 3v4h-8"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  wallet: '<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-6 6.5-6s6.5 2.5 6.5 6M16 4.5a3.5 3.5 0 010 7M18 14c2.2.6 3.5 2.6 3.5 6"/>',
+  cog: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  debt: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  coin: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5h4a1.8 1.8 0 010 3.6h-3a1.8 1.8 0 000 3.6h4"/>',
+  cash: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.8"/><path d="M6 12h.01M18 12h.01"/>',
+  userplus: '<circle cx="10" cy="8" r="4"/><path d="M2.5 21c0-4 3.5-6 7.5-6M18 9v6M15 12h6"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  ret: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>',
+  dep: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 21h16"/>',
+  req: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 21h16"/>',
+  stmt: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'
+};
+const ico = k => `<svg viewBox="0 0 24 24">${ICO[k] || ICO.list}</svg>`;
+const swh = i => i.sell_whole || spk(i);
+
+/* --- حسابات العملاء: الدفع الجزئي والمتبقي وكشف العميل (مشتركة بين المبيعات وموردي المبيعات) --- */
+const LG = {
+  d: { inv: [], pay: [], cus: [], tr: [] },
+  isRep: () => Auth.user().role == 'rep',
+  async load() {
+    const u = Auth.user();
+    let [inv, pay, cus, tr] = await Promise.all([db.list('invoices', '?select=*&order=id.desc'), db.list('payments', '?select=*&order=id').catch(() => []), db.list('customers', '?select=*&order=id'), T.all()]);
+    if (LG.isRep()) inv = inv.filter(v => v.emp_id == u.id);
+    const ids = new Set(inv.map(v => v.id)); pay = pay.filter(p => ids.has(p.invoice_id));
+    LG.d = { inv, pay, cus, tr };
+  },
+  paid: v => (v.paid == null ? +v.total : +v.paid) + LG.d.pay.filter(p => p.invoice_id == v.id).reduce((a, p) => a + +p.amount, 0),
+  rem: v => Math.max(0, +(v.total - LG.paid(v)).toFixed(2)),
+  st: v => LG.rem(v) <= 0 ? 'مسددة' : LG.paid(v) > 0 ? 'جزئي' : 'غير مسددة',
+  sum(cid) { const a = LG.d.inv.filter(v => v.customer_id == cid); return { n: a.length, t: a.reduce((s, v) => s + +v.total, 0), p: a.reduce((s, v) => s + LG.paid(v), 0), r: a.reduce((s, v) => s + LG.rem(v), 0) }; },
+  cn: id => LG.d.cus.find(c => c.id == id)?.name || '—',
+  async debts(f) {
+    SCR = () => LG.debts(f); await LG.load();
+    const rows = LG.d.cus.map(c => ({ c, ...LG.sum(c.id) })).filter(x => f ? x.r > 0 : (LG.isRep() ? x.n : true));
+    LG.last = rows; const sm = k => money(rows.reduce((a, x) => a + x[k], 0));
+    screen(f ? 'العملاء المتبقي عليهم' : 'كل العملاء والمتبقي عليهم',
+      `<p>${bt('المتبقي عليهم فقط', 'LG.debts(1)', f ? '' : 'g')}${bt('كل العملاء', 'LG.debts(0)', f ? 'g' : '')}${bt('تصدير Excel', 'LG.xl()', 'g')}</p>`
+      + ui.stats([['عدد العملاء', rows.length], ['إجمالي المشتريات', sm('t')], ['إجمالي المدفوع', sm('p')], ['إجمالي المتبقي', sm('r')]])
+      + ui.find('lgt') + '<div id=lgt>' + ui.table(['الكود', 'الاسم', 'الهاتف', 'الفواتير', 'إجمالي المشتريات', 'المدفوع', 'المتبقي', ''],
+        rows.map(x => [x.c.code, x.c.name, x.c.phone, x.n, money(x.t), money(x.p), money(x.r), { h: bt('السجل', `LG.cust(${x.c.id})`, 'g') + (x.r > 0 && Auth.can('sa.add') ? bt('تحصيل', `LG.pay(${x.c.id})`) : '') }])) + '</div>');
+  },
+  xl() { exportCSV('customers-balances', [['الكود', 'الاسم', 'الهاتف', 'الفواتير', 'إجمالي المشتريات', 'المدفوع', 'المتبقي'], ...(LG.last || []).map(x => [x.c.code, x.c.name, x.c.phone, x.n, x.t, x.p, x.r])]); },
+  async cust(id) {
+    SCR = () => LG.cust(id); await LG.load();
+    const c = LG.d.cus.find(x => x.id == id); if (!c) { SCR = null; return draw(); }
+    const s = LG.sum(id), a = LG.d.inv.filter(v => v.customer_id == id), code = i => LG.d.inv.find(v => v.id == i)?.code || '';
+    const ps = [...a.filter(v => v.paid == null || +v.paid > 0).map(v => ({ t: v.created_at, c: v.code, a: v.paid == null ? v.total : v.paid, m: v.pay_method, w: v.emp_name, k: 'عند البيع' })),
+      ...LG.d.pay.filter(p => p.customer_id == id).map(p => ({ t: p.created_at, c: code(p.invoice_id), a: p.amount, m: p.method, w: p.emp_name, k: 'تحصيل لاحق' }))].sort((x, y) => x.t < y.t ? 1 : -1);
+    screen('سجل العميل: ' + esc(c.name) + ' (' + esc(c.code) + ')',
+      ui.stats([['إجمالي الفواتير', money(s.t)], ['إجمالي ما دفعه', money(s.p)], ['المتبقي عليه', money(s.r)], ['عدد الفواتير', s.n]])
+      + `<p>${Auth.can('sa.add') && s.r > 0 ? bt('تحصيل دفعة', `LG.pay(${id})`) : ''}${bt('كل العملاء', 'LG.debts(0)', 'g')}</p><small>${esc(c.phone || '')} ${esc(c.location || '')}</small>`
+      + '<h3>الفواتير (والمتبقي منها)</h3>' + ui.table(['الكود', 'التاريخ', 'المنفذ (مورد المبيعات)', 'الإجمالي', 'المدفوع', 'المتبقي', 'الحالة', ''],
+        a.map(v => [v.code, dt(v.created_at), v.emp_name, money(v.total), money(LG.paid(v)), money(LG.rem(v)), LG.st(v), { h: (LG.rem(v) > 0 && Auth.can('sa.add') ? bt('تحصيل', `LG.pay(${id},${v.id})`) : '') + bt('طباعة', `LG.pr(${v.id})`, 'g') }]))
+      + '<h3>ما دفعه العميل</h3>' + ui.table(['التاريخ', 'الفاتورة', 'المبلغ', 'الطريقة', 'استلمها', 'النوع'], ps.map(p => [dt(p.t), p.c, money(p.a), p.m, p.w, p.k])));
+  },
+  pr(id) { const v = LG.d.inv.find(x => x.id == id); printDoc({ ...v, paid: LG.paid(v) }, 'العميل', LG.cn(v.customer_id)); },
+  async pay(cid, iid) {
+    await LG.load(); const c = LG.d.cus.find(x => x.id == cid), u = Auth.user();
+    const open = LG.d.inv.filter(v => v.customer_id == cid && LG.rem(v) > 0).sort((a, b) => a.id - b.id);
+    if (!open.length) return toast('لا توجد فواتير متبقية على هذا العميل', 1);
+    const tr = LG.isRep() ? [await T.mine()] : LG.d.tr, all = open.reduce((a, v) => a + LG.rem(v), 0), one = iid && open.find(v => v.id == iid);
+    ui.form('تحصيل من ' + c.name + ' (المتبقي ' + money(all) + ')', [
+      { k: 'i', l: 'تسديد على', t: 'select', o: [['0', 'الأقدم أولاً (تلقائي)'], ...open.map(v => [v.id, v.code + ' — متبقي ' + money(LG.rem(v))])], v: one ? iid : 0 },
+      { k: 'a', l: 'المبلغ المدفوع الآن', t: 'number', v: one ? LG.rem(one) : all },
+      { k: 'm', l: 'طريقة الدفع', t: 'select', o: ['كاش', 'فوري', 'إنستا', 'محفظة', 'تحويل بنكي'].map(x => [x, x]) },
+      { k: 't', l: 'تُسجل في خزينة', t: 'select', o: tr.map(t => [t.id, t.name]), v: (tr.find(t => t.kind == 'main') || tr[0]).id }
+    ], async o => {
+      need('sa.add'); await LG.load(); const a = +o.a, tid = LG.isRep() ? (await T.mine()).id : +o.t;
+      const tg = LG.d.inv.filter(v => v.customer_id == cid && LG.rem(v) > 0 && (+o.i == 0 || v.id == +o.i)).sort((x, y) => x.id - y.id), mx = tg.reduce((s, v) => s + LG.rem(v), 0);
+      if (!(a > 0)) throw Error('أدخل مبلغاً صحيحاً'); if (a > mx + 0.001) throw Error('المبلغ أكبر من المتبقي (' + money(mx) + ')');
+      let left = a;
+      for (const v of tg) { const x = +Math.min(left, LG.rem(v)).toFixed(2); if (x <= 0) break;
+        await db.add('payments', { invoice_id: v.id, customer_id: cid, amount: x, method: o.m, treasury_id: tid, emp_id: u.id, emp_name: u.name });
+        await T.tx(tid, 'in', x, 'تحصيل ' + v.code + ' - ' + o.m, 'collect', v.code); left = +(left - x).toFixed(2); }
+    }, 'تسجيل الدفعة');
+  }
+};
 
 /* --- الفوتر --- */
 const FOOT = `<footer><span>برمجة وتطوير: <b>M.H.D</b></span><a href="https://wa.me/201004335462" target=_blank rel=noopener title="تواصل عبر واتساب"><svg viewBox="0 0 24 24" fill="#25D366"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg><span dir=ltr>01004335462</span></a></footer>`;
