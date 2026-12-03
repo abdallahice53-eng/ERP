@@ -2,7 +2,8 @@
 let S={},cart=[],MY=null,PT=0;
 const isRep=()=>Auth.user().role=='rep';
 var H0=0;function hsh(){if(H0)return;H0=1;const h=location.hash;if(h=='#new')newInv();else if(h=='#debts')LG.debts(1);else if(h=='#cus')LG.debts(0)}
-const av=i=>isRep()?(S.rs.find(r=>r.item_id==i.id)?.qty_base||0):i.stock_base;
+const direct=()=>isRep()&&Auth.can('rp.direct');
+const av=i=>isRep()?((S.rs.find(r=>r.item_id==i.id)?.qty_base||0)+(direct()?i.stock_base:0)):i.stock_base;
 (async()=>{if(await boot('المبيعات','sa.view'))load()})();
 const cn=i=>S.cus.find(c=>c.id==i)?.name||'—';
 function fndC(t){const k=(t||'').trim().toLowerCase();if(!k)return null;let m=S.cus.filter(c=>(c.name+' ('+c.code+')').toLowerCase()==k||(c.code||'').toLowerCase()==k||c.name.toLowerCase()==k);if(m.length==1)return m[0];m=S.cus.filter(c=>(c.name+' '+(c.code||'')).toLowerCase().includes(k));return m.length==1?m[0]:null}
@@ -36,7 +37,7 @@ async function newInv(){cart=[];PT=0;if(isRep()&&!S.it.length)return toast('لا
  $('sv_t').value=def.id;svc();rc()}
 function svc(){$('sv_nc').innerHTML=$('sv_nw').checked?'<label>اسم العميل</label><input id=sv_nn><label>الهاتف</label><input id=sv_np><label>مجال التجارة</label><input id=sv_nt><label>الموقع</label><input id=sv_nl>':''}
 const cur=()=>{const k=$('sv_i').value.trim().toLowerCase();return S.it.find(i=>i.code.toLowerCase()==k||i.name.toLowerCase()==k)};
-function pick(){const i=cur();$('sv_p').value=i?($('sv_m').value=='whole'?swh(i):$('sv_m').value=='pack'?spk(i):i.sell_unit):'';$('sv_inf').innerHTML=i?`<small>${esc(i.name)} — المتاح ${stk({...i,stock_base:av(i)})}</small>`:''}
+function pick(){const i=cur();$('sv_p').value=i?($('sv_m').value=='whole'?swh(i):$('sv_m').value=='pack'?spk(i):i.sell_unit):'';$('sv_inf').innerHTML=i?`<small>${esc(i.name)} — المتاح ${stk({...i,stock_base:av(i)})}${direct()?' (يشمل المخزن الرئيسي، وما ينقصك يُصرف لك تلقائياً)':''}</small>`:''}
 function addLine(){const i=cur(),q=+$('sv_q').value,m=$('sv_m').value,p=+$('sv_p').value;if(!i||!(q>0))return toast('اختر الصنف والكمية',1);if(!(p>0))return toast('لا يوجد سعر بيع محدد لهذا الصنف. حدده من المخازن',1);
  const base=Math.round(q*(m=='unit'?1:(i.units_per_pack||1))),used=cart.filter(l=>l.id==i.id).reduce((a,l)=>a+l.base,0);if(base+used>av(i))return toast('الرصيد غير كافٍ ('+stk({...i,stock_base:av(i)})+')',1);
  const un=m=='unit'?'فردي':m=='whole'?i.unit+' (جملة)':i.unit,ex=cart.find(l=>l.id==i.id&&l.unit==un&&l.p==p);ex?(ex.q+=q,ex.base+=base):cart.push({id:i.id,name:i.name,unit:un,q,p,base});$('sv_i').value='';$('sv_inf').innerHTML='';$('sv_p').value='';rc()}
@@ -47,7 +48,10 @@ async function saveInv(){try{need('sa.add');if(!cart.length)throw Error('الف�
  let cid;if($('sv_nw').checked){if(!$('sv_nn').value.trim())throw Error('أدخل اسم العميل');cid='+'}else{const c=fndC($('sv_c').value);if(!c)throw Error('اختر العميل من القائمة أو اكتب كوده أو اسمه بدقة (أو فعّل عميل جديد)');cid=c.id}
  const tid=isRep()?(await T.mine()).id:+$('sv_t').value;if(!tid)throw Error('اختر الخزينة');
  const tt=sub()-disc();let pd=PT?+(+$('sv_pd').value).toFixed(2):tt;if(!(pd>=0)||pd>tt+0.01)throw Error('المبلغ المدفوع غير صحيح');if(pd>tt)pd=tt;
- const its=await db.list('items','?select=*'),rsn=isRep()?await db.list('rep_stock','?select=*&emp_id=eq.'+Auth.user().id):[];for(const l of cart){const i=its.find(x=>x.id==l.id),r=rsn.find(x=>x.item_id==l.id);if(i)l.c=+(l.base/(i.units_per_pack||1)*i.buy_price).toFixed(4);if(isRep()){if(!r||r.qty_base<l.base)throw Error('رصيد غير كافٍ في مخزونك: '+l.name);r.qty_base-=l.base}else{if(!i||i.stock_base<l.base)throw Error('رصيد غير كافٍ: '+l.name);i.stock_base-=l.base}}
+ let its=await db.list('items','?select=*'),rsn=isRep()?await db.list('rep_stock','?select=*&emp_id=eq.'+Auth.user().id):[];
+ if(direct()){const need={},sh={};cart.forEach(l=>need[l.id]=(need[l.id]||0)+l.base);for(const [id,n] of Object.entries(need)){const own=+(rsn.find(x=>x.item_id==id)?.qty_base||0);if(own<n)sh[id]=n-own}
+  if(Object.keys(sh).length){await AI.issue(Auth.user().id,Auth.user().name,sh,'صرف تلقائي من المخزن الرئيسي عند البيع');its=await db.list('items','?select=*');rsn=await db.list('rep_stock','?select=*&emp_id=eq.'+Auth.user().id)}}
+ for(const l of cart){const i=its.find(x=>x.id==l.id),r=rsn.find(x=>x.item_id==l.id);if(i)l.c=+(l.base/(i.units_per_pack||1)*i.buy_price).toFixed(4);if(isRep()){if(!r||r.qty_base<l.base)throw Error('رصيد غير كافٍ في مخزونك: '+l.name);r.qty_base-=l.base}else{if(!i||i.stock_base<l.base)throw Error('رصيد غير كافٍ: '+l.name);i.stock_base-=l.base}}
  let ncu=null;if(cid=='+')cid=(ncu=(await db.add('customers',{name:$('sv_nn').value.trim(),phone:$('sv_np').value,trade:$('sv_nt').value,location:$('sv_nl').value,code:nextCode('C',S.cus)}))[0]).id;
  const d=disc(),total=sub()-d,code='INV-'+Date.now().toString().slice(-7);
  const row=(await db.add('invoices',{code,customer_id:+cid,total,discount:d,paid:pd,pay_method:$('sv_y').value,lines:cart,emp_name:Auth.user().name,emp_id:Auth.user().id,treasury_id:tid}))[0];

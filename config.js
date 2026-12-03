@@ -3,7 +3,7 @@ const SB = {
   url: 'https://pejdacztupiaaagjjyzr.supabase.co',
   key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBlamRhY3p0dXBpYWFhZ2pqeXpyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4NDIxMjIsImV4cCI6MjExMTQxODEyMn0.OGpk_a8N74-3phBnaBdJd2H_UAzyj5L4zAqrpFwCnlA'
 };
-const PERMS = [['wh.view','عرض المخازن'],['wh.add','إضافة بالمخازن'],['wh.edit','تعديل بالمخازن'],['wh.del','حذف بالمخازن'],['pu.view','عرض المشتريات'],['pu.add','إنشاء مشتريات وموردين'],['pu.edit','تعديل الموردين'],['pu.del','حذف مشتريات وموردين'],['sa.view','عرض المبيعات'],['sa.add','إنشاء فواتير وعملاء'],['sa.del','حذف مبيعات وعملاء'],['ac.view','عرض الحسابات'],['ac.exp','صرف وإيداع وتحويل'],['ac.approve','اعتماد التوريد والمصروفات'],['rp.view','عرض موردي المبيعات ومعاملاتهم'],['rp.issue','صرف أصناف لموردي المبيعات'],['rp.approve','اعتماد طلبات الأصناف والإرجاع'],['rp.self','شاشة مورد المبيعات (خاصة)'],['hr.view','سجلات العاملين'],['hr.edit','تعديل الورديات'],['st.view','دخول الإعدادات'],['st.edit','تعديل الإعدادات والمستخدمين']];
+const PERMS = [['wh.view','عرض المخازن'],['wh.add','إضافة بالمخازن'],['wh.edit','تعديل بالمخازن'],['wh.del','حذف بالمخازن'],['pu.view','عرض المشتريات'],['pu.add','إنشاء مشتريات وموردين'],['pu.edit','تعديل الموردين'],['pu.del','حذف مشتريات وموردين'],['sa.view','عرض المبيعات'],['sa.add','إنشاء فواتير وعملاء'],['sa.del','حذف مبيعات وعملاء'],['ac.view','عرض الحسابات'],['ac.exp','صرف وإيداع وتحويل'],['ac.approve','اعتماد التوريد والمصروفات'],['rp.view','عرض موردي المبيعات ومعاملاتهم'],['rp.issue','صرف أصناف لموردي المبيعات'],['rp.approve','اعتماد طلبات الأصناف والإرجاع'],['rp.direct','بيع مورد المبيعات مباشرة من المخزن الرئيسي (يُصرف له تلقائياً)'],['rp.self','شاشة مورد المبيعات (خاصة)'],['hr.view','سجلات العاملين'],['hr.edit','تعديل الورديات'],['st.view','دخول الإعدادات'],['st.edit','تعديل الإعدادات والمستخدمين']];
 const MODS = [['index.html','الرئيسية',''],['approvals.html','الاعتمادات','ap.any'],['warehouses.html','المخازن','wh.view'],['purchases.html','المشتريات','pu.view'],['sales.html','المبيعات','sa.view'],['reps.html','موردو المبيعات','rp.any'],['accounts.html','الحسابات','ac.view'],['hr.html','شؤون العاملين',''],['settings.html','الإعدادات','st.view']];
 const ROLES = [['admin','مدير (كل الصلاحيات)'],['manager','مشرف'],['rep','مورد مبيعات'],['cash','خزينة']];
 const PAL = ['#2f5d62','#3b4a6b','#5b4b3a','#2f6b4f','#6b3b52','#444b52'];
@@ -453,7 +453,7 @@ const RET = {
 const PRN = {
   menu(v, label, party, cus) {
     PRN.c = { v, label, party, cus };
-    ui.show('فاتورة ' + esc(v.code), '<p><button class=btn onclick="PRN.print()">طباعة عادية</button></p><p><button class=btn style="background:#25a244" onclick="PRN.wa()">إرسال صورة الفاتورة على واتساب</button></p>');
+    ui.show('فاتورة ' + esc(v.code), '<p><button class=btn onclick="PRN.print()">طباعة عادية</button></p><p><button class=btn style="background:#25a244" onclick="PRN.wa()">واتساب: فتح محادثة العميل وإرفاق الصورة</button></p><p><button class="btn g" onclick="PRN.wa(1)">مشاركة الصورة من قائمة الهاتف</button></p>');
   },
   print() { ui.close(); printDoc(PRN.c.v, PRN.c.label, PRN.c.party); },
   norm(t) { let p = String(t || '').replace(/\D/g, ''); if (p.startsWith('00')) p = p.slice(2); else if (p.startsWith('0')) p = '20' + p.slice(1); else if (p.length == 10 && p[0] == '1') p = '20' + p; return p.length >= 10 ? p : ''; },
@@ -463,14 +463,14 @@ const PRN = {
     if (cus && cus.id) { try { await db.upd('customers', cus.id, { phone: String(x).trim() }); cus.phone = String(x).trim(); } catch (e) {} }
     return p;
   },
-  async wa() {
+  async wa(share) {
     try {
       const { v, party, cus } = PRN.c; const ph = await PRN.phone(cus); if (!ph) return; try { await document.fonts.load('bold 16px Tajawal'); } catch (e) {}
       const paid = v.paid != null && v.paid < v.total;
       const cv = PRN.draw({ title: 'فاتورة', sub: ['رقم الفاتورة: ' + v.code, 'العميل: ' + party, 'المنفذ: ' + v.emp_name, 'التاريخ: ' + dt(v.created_at)],
         cols: [['الصنف', .4], ['الكمية', .2], ['السعر', .16], ['الإجمالي', .24]], rows: (v.lines || []).map(l => [l.name, l.q + ' ' + (l.unit || ''), l.p, +(l.q * l.p).toFixed(2)]),
         foot: [...(v.discount ? [['الخصم', money(v.discount)]] : []), ['الإجمالي', money(v.total), 1], ...(paid ? [['المدفوع', money(v.paid)], ['المتبقي', money(v.total - v.paid), 1]] : []), ...(v.pay_method ? [['طريقة الدفع', v.pay_method]] : [])] });
-      ui.close(); await PRN.send(cv, ph, 'فاتورة ' + v.code + ' - ' + (CO.company || ''), v.code);
+      ui.close(); await PRN.send(cv, ph, 'فاتورة ' + v.code + ' - ' + (CO.company || ''), v.code, share);
     } catch (e) { toast(e.message, 1); }
   },
   draw(o) {
@@ -488,27 +488,60 @@ const PRN = {
     y += 12; o.foot.forEach(([l, v, b]) => { F(b, b ? 19 : 16); c.fillStyle = b ? '#17324d' : '#333'; c.textAlign = 'right'; c.fillText(l, W - P, y + 24); c.textAlign = 'left'; c.fillText(String(v), P, y + 24); y += 38; });
     return cv;
   },
-  async send(cv, ph, text, name) {
+  async send(cv, ph, text, name, share) {
     const blob = await new Promise(r => cv.toBlob(r, 'image/png')), file = new File([blob], name + '.png', { type: 'image/png' });
-    if (navigator.canShare && navigator.canShare({ files: [file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) { try { await navigator.share({ files: [file], text }); return toast('اختر واتساب ثم محادثة العميل'); } catch (e) { if (e.name == 'AbortError') return; } }
+    if (share && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text }); return toast('اختر واتساب ثم محادثة العميل'); } catch (e) { if (e.name == 'AbortError') return; } }
     let ok = false; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); ok = true; } catch (e) {}
-    if (!ok) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '.png'; a.click(); }
-    window.open('https://wa.me/' + ph + '?text=' + encodeURIComponent(text), '_blank');
-    toast(ok ? 'تم نسخ الصورة: الصقها (Ctrl+V) في محادثة العميل ثم أرسل' : 'نُزّلت الصورة: أرفقها في محادثة العميل');
+    const mob = /Android|iPhone|iPad/i.test(navigator.userAgent);
+    if (!ok || mob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '.png'; document.body.appendChild(a); a.click(); a.remove(); }
+    const url = 'https://wa.me/' + ph + '?text=' + encodeURIComponent(text);
+    if (!window.open(url, '_blank')) location.href = url;
+    toast(mob ? 'نُزّلت الصورة. في محادثة العميل اضغط أيقونة المرفقات واختر الصورة من المعرض أو التنزيلات' : ok ? 'تم نسخ الصورة: الصقها (Ctrl+V) في محادثة العميل ثم أرسل' : 'نُزّلت الصورة: أرفقها في محادثة العميل');
+  }
+};
+
+/* --- صرف تلقائي من المخزن الرئيسي لمورد مبيعات (كأن المدير صرفها له) --- */
+const AI = {
+  async issue(eid, en, sh, ref) {
+    const its = await db.list('items', '?select=*'), rs = await db.list('rep_stock', '?select=*&emp_id=eq.' + eid);
+    for (const [id, n] of Object.entries(sh)) { const i = its.find(x => x.id == id); if (!i || i.stock_base < n) throw Error('رصيد المخزن الرئيسي غير كافٍ: ' + (i ? i.name : id)); }
+    for (const [id, n] of Object.entries(sh)) {
+      const i = its.find(x => x.id == id), r = rs.find(x => x.item_id == id), u = i.units_per_pack || 1;
+      await db.upd('items', i.id, { stock_base: i.stock_base - n });
+      r ? await db.upd('rep_stock', r.id, { qty_base: +r.qty_base + n }) : await db.add('rep_stock', { emp_id: eid, item_id: i.id, qty_base: n });
+      await db.add('rep_moves', { emp_id: eid, emp_name: en, kind: 'issue', item_id: i.id, item_name: i.name, unit: i.unit, qty_base: n, val_buy: +(n / u * i.buy_price).toFixed(2), val_sell: +(Math.floor(n / u) * spk(i) + (n % u) * (i.sell_unit || spk(i) / u)).toFixed(2), ref });
+    }
   }
 };
 
 /* --- تعديل الفاتورة (للمدير دائماً، وللمورد خلال 12 ساعة من إنشائها) --- */
 const EDT = {
   can(v) { const u = Auth.user(); if (!v || v.status == 'cancelled' || v.status == 'due' || !(v.lines || []).length) return false; if (u.role == 'admin') return true; return u.role == 'rep' && v.emp_id == u.id && Date.now() - new Date(v.created_at).getTime() < 12 * 36e5; },
+  pr: (i, m) => m == 'whole' ? swh(i) : m == 'pack' ? spk(i) : (i.sell_unit || spk(i) / (i.units_per_pack || 1)),
+  cur() { const k = $('ed_i').value.trim().toLowerCase(); return EDT.its.find(i => i.code.toLowerCase() == k || i.name.toLowerCase() == k); },
+  av(i) { return EDT.src == 'rep' ? (+(EDT.rs.find(r => r.item_id == i.id)?.qty_base || 0) + (EDT.dir ? i.stock_base : 0)) : i.stock_base; },
+  pick() { const i = EDT.cur(); $('ed_np').value = i ? EDT.pr(i, $('ed_m').value) : ''; $('ed_inf').innerHTML = i ? `<small>${esc(i.name)} — المتاح ${stk({ ...i, stock_base: EDT.av(i) })}</small>` : ''; },
+  addL() {
+    const i = EDT.cur(), q = +$('ed_nq').value, m = $('ed_m').value, p = +$('ed_np').value;
+    if (!i || !(q > 0)) return toast('اختر الصنف والكمية', 1); if (!(p > 0)) return toast('لا يوجد سعر لهذا الصنف', 1);
+    const un = m == 'unit' ? 'فردي' : m == 'whole' ? i.unit + ' (جملة)' : i.unit, base = Math.round(q * (m == 'unit' ? 1 : (i.units_per_pack || 1)));
+    const k = EDT.v.lines.findIndex(l => l.id == i.id && l.unit == un && +l.p == p);
+    if (k >= 0) $('ed_q' + k).value = (+$('ed_q' + k).value || 0) + q;
+    else { const ex = EDT.news.find(l => l.id == i.id && l.unit == un && l.p == p); ex ? (ex.q += q) : EDT.news.push({ id: i.id, name: i.name, unit: un, q, p, m }); }
+    $('ed_i').value = ''; $('ed_np').value = ''; $('ed_inf').innerHTML = ''; EDT.rn();
+  },
+  rn() { $('ed_new').innerHTML = EDT.news.length ? '<h4>أصناف مضافة للفاتورة</h4>' + ui.table(['الصنف', 'الوحدة', 'الكمية', 'السعر', ''], EDT.news.map((l, k) => [l.name, l.unit, l.q, l.p, { h: bt('×', `EDT.news.splice(${k},1);EDT.rn()`, 'd') }])) : ''; },
   async form(id) {
     const v = (await db.list('invoices', '?select=*&id=eq.' + id))[0];
     if (!v || !EDT.can(v)) return toast('لا يمكن تعديل هذه الفاتورة (للمدير دائماً، وللمورد خلال 12 ساعة من إنشائها)', 1);
-    const adm = Auth.user().role == 'admin', tr = adm ? await T.all() : [await T.mine()];
-    if (!adm && (await db.list('rep_moves', '?select=id,dep_req&kind=eq.sale&ref=eq.' + v.code)).some(m => m.dep_req)) return toast('تم توريد مبيعات هذه الفاتورة، اطلب من المدير تعديلها', 1);
-    EDT.v = v;
-    ui.show('تعديل الفاتورة ' + esc(v.code), '<small>غيّر الكمية (اكتب 0 لحذف البند). يتعدّل المخزون والمبالغ تلقائياً، وإن زاد المدفوع عن الإجمالي الجديد يُسحب الفرق من الخزينة، وإن زاد الإجمالي يظهر الفرق متبقياً على العميل.</small>'
+    const adm = Auth.user().role == 'admin', tr = adm ? await T.all() : [await T.mine()], mv = await db.list('rep_moves', '?select=*&kind=eq.sale&ref=eq.' + v.code);
+    if (!adm && mv.some(m => m.dep_req)) return toast('تم توريد مبيعات هذه الفاتورة، اطلب من المدير تعديلها', 1);
+    EDT.its = await db.list('items', '?select=*'); EDT.rs = mv.length ? await db.list('rep_stock', '?select=*&emp_id=eq.' + mv[0].emp_id) : [];
+    EDT.v = v; EDT.src = mv.length ? 'rep' : 'main'; EDT.dir = adm || Auth.can('rp.direct'); EDT.news = [];
+    ui.show('تعديل الفاتورة ' + esc(v.code), '<small>غيّر الكمية أو اكتب 0 لحذف البند، وأضف أصنافاً جديدة. يتعدّل المخزون والمبالغ تلقائياً: ما زاد من الإجمالي يظهر متبقياً على العميل، وما نقص عن المدفوع يُسحب من الخزينة.</small>'
       + ui.table(['الصنف', 'الوحدة', 'الكمية', 'السعر'], v.lines.map((l, k) => [l.name, l.unit, { h: `<input type=number min=0 step=any id=ed_q${k} value=${l.q} style="width:90px">` }, { h: adm ? `<input type=number min=0 step=any id=ed_p${k} value=${l.p} style="width:90px">` : String(l.p) }]))
+      + `<hr><h4>إضافة صنف للفاتورة</h4><input id=ed_i list=ed_dl autocomplete=off placeholder="كود أو اسم الصنف" oninput="EDT.pick()"><datalist id=ed_dl>${EDT.its.filter(i => EDT.av(i) > 0).map(i => `<option value="${esc(i.code)}">${esc(i.name)}</option>`).join('')}</datalist><div id=ed_inf></div>`
+      + `<label>نوع البيع</label><select id=ed_m onchange="EDT.pick()"><option value=whole>جملة (الوحدة الإجمالية)</option><option value=pack>بيع (الوحدة الإجمالية)</option><option value=unit>فردي</option></select><label>الكمية</label><input id=ed_nq type=number value=1><label>السعر</label><input id=ed_np type=number ${adm ? '' : 'readonly'}><p>${bt('إضافة للفاتورة', 'EDT.addL()', 'g')}</p><div id=ed_new></div>`
       + '<label>يُسحب الفرق المردود (إن وجد) من خزينة</label><select id=ed_t ' + (adm ? '' : 'disabled') + '>' + op(tr.map(t => [t.id, t.name])) + '</select><p><button class=btn onclick="EDT.go()">حفظ التعديل</button></p>');
     $('ed_t').value = (tr.find(t => t.id == v.treasury_id) || tr[0]).id;
   },
@@ -516,29 +549,35 @@ const EDT = {
     try {
       const u = Auth.user(), adm = u.role == 'admin', v = (await db.list('invoices', '?select=*&id=eq.' + EDT.v.id))[0];
       if (!EDT.can(v)) throw Error('لا يمكن تعديل هذه الفاتورة الآن');
-      const mv = await db.list('rep_moves', '?select=*&kind=eq.sale&ref=eq.' + v.code);
+      const mv = await db.list('rep_moves', '?select=*&kind=eq.sale&ref=eq.' + v.code), its = await db.list('items', '?select=*');
       if (!adm && mv.some(m => m.dep_req)) throw Error('تم توريد مبيعات هذه الفاتورة');
       const nl = v.lines.map((l, k) => ({ l, q: Math.max(0, +($('ed_q' + k).value) || 0), p: adm ? Math.max(0, +($('ed_p' + k).value) || 0) : +l.p }));
-      if (!nl.some(x => x.q != x.l.q || x.p != x.l.p)) throw Error('لم يتغير شيء');
+      const add = EDT.news.map(n => { const it = its.find(x => x.id == n.id), uu = it.units_per_pack || 1, base = Math.round(n.q * (n.m == 'unit' ? 1 : uu)); return { id: n.id, name: n.name, unit: n.unit, q: n.q, p: n.p, base, c: +(base / uu * it.buy_price).toFixed(4) }; });
+      if (!add.length && !nl.some(x => x.q != x.l.q || x.p != x.l.p)) throw Error('لم يتغير شيء');
       if (nl.some(x => x.q > 0 && !(x.p > 0))) throw Error('السعر يجب أن يكون أكبر من صفر');
       const sub0 = v.lines.reduce((a, l) => a + l.q * l.p, 0), d0 = +v.discount || 0, f0 = sub0 > 0 ? (sub0 - d0) / sub0 : 1;
-      const keep = nl.filter(x => x.q > 0).map(x => ({ ...x.l, q: x.q, p: x.p, base: Math.round(x.q * x.l.base / x.l.q), c: x.l.c != null ? +(x.l.c * x.q / x.l.q).toFixed(4) : x.l.c }));
+      const keep = [...nl.filter(x => x.q > 0).map(x => ({ ...x.l, q: x.q, p: x.p, base: Math.round(x.q * x.l.base / x.l.q), c: x.l.c != null ? +(x.l.c * x.q / x.l.q).toFixed(4) : x.l.c })), ...add];
       const sub1 = keep.reduce((a, l) => a + l.q * l.p, 0), d1 = sub0 > 0 ? +(d0 * sub1 / sub0).toFixed(2) : 0, tot1 = keep.length ? +(sub1 - d1).toFixed(2) : 0, f1 = sub1 > 0 ? (sub1 - d1) / sub1 : 1;
-      const dl = nl.map(x => ({ id: x.l.id, db: (x.q > 0 ? Math.round(x.q * x.l.base / x.l.q) : 0) - x.l.base, dBuy: x.l.c != null ? (x.q > 0 ? x.l.c * x.q / x.l.q : 0) - x.l.c : 0, dSell: x.q * x.p * f1 - x.l.q * x.l.p * f0 }));
+      const dl = [...nl.map(x => ({ id: x.l.id, db: (x.q > 0 ? Math.round(x.q * x.l.base / x.l.q) : 0) - x.l.base, dBuy: x.l.c != null ? (x.q > 0 ? x.l.c * x.q / x.l.q : 0) - x.l.c : 0, dSell: x.q * x.p * f1 - x.l.q * x.l.p * f0 })),
+        ...add.map(l => ({ id: l.id, db: l.base, dBuy: l.c, dSell: l.q * l.p * f1, unit: l.unit }))];
       const agg = {}; dl.forEach(d => agg[d.id] = (agg[d.id] || 0) + d.db);
       const pays = await db.list('payments', '?select=amount&invoice_id=eq.' + v.id), P = (v.paid == null ? +v.total : +v.paid) + pays.reduce((a, p) => a + +p.amount, 0);
       const refund = Math.max(0, +(P - tot1).toFixed(2)), tid = adm ? +$('ed_t').value : (await T.mine()).id;
       if (refund > 0) { const b = await T.bal(tid); if (b < refund) throw Error('رصيد الخزينة لا يكفي لرد ' + money(refund) + ' (رصيدها ' + money(b) + ')'); }
       if (mv.length) {
-        const rs = await db.list('rep_stock', '?select=*&emp_id=eq.' + mv[0].emp_id);
-        for (const [i, d] of Object.entries(agg)) { const r = rs.find(x => x.item_id == i); if (d > 0 && (!r || r.qty_base < d)) throw Error('رصيد غير كافٍ في مخزون المورد لزيادة الكمية'); }
+        let rs = await db.list('rep_stock', '?select=*&emp_id=eq.' + mv[0].emp_id); const sh = {};
+        for (const [i, d] of Object.entries(agg)) { if (d > 0) { const own = +(rs.find(x => x.item_id == i)?.qty_base || 0); if (own < d) { if (!(adm || Auth.can('rp.direct'))) throw Error('رصيد غير كافٍ في مخزون المورد لزيادة الكمية'); sh[i] = d - own; } } }
+        if (Object.keys(sh).length) { await AI.issue(mv[0].emp_id, mv[0].emp_name, sh, 'صرف تلقائي من المخزن الرئيسي (تعديل فاتورة ' + v.code + ')'); rs = await db.list('rep_stock', '?select=*&emp_id=eq.' + mv[0].emp_id); }
         for (const [i, d] of Object.entries(agg)) { if (!d) continue; const r = rs.find(x => x.item_id == i); r ? await db.upd('rep_stock', r.id, { qty_base: +r.qty_base - d }) : await db.add('rep_stock', { emp_id: mv[0].emp_id, item_id: +i, qty_base: -d }); }
-        for (const d of dl) { const m = mv.find(x => x.item_id == d.id); if (!m || (!d.db && !d.dSell && !d.dBuy)) continue; const q2 = +m.qty_base + d.db;
+        for (const d of dl) {
+          const m = mv.find(x => x.item_id == d.id);
+          if (!m) { if (d.db > 0) { const it = its.find(x => x.id == d.id); mv.push((await db.add('rep_moves', { emp_id: mv[0] ? mv[0].emp_id : u.id, emp_name: mv[0] ? mv[0].emp_name : u.name, kind: 'sale', item_id: d.id, item_name: it ? it.name : '', unit: d.unit || (it ? it.unit : ''), qty_base: d.db, val_buy: +d.dBuy.toFixed(2), val_sell: +d.dSell.toFixed(2), ref: v.code }))[0]); } continue; }
+          if (!d.db && !d.dSell && !d.dBuy) continue; const q2 = +m.qty_base + d.db;
           if (q2 <= 0) { await db.del('rep_moves', m.id); mv.splice(mv.indexOf(m), 1); }
-          else { m.qty_base = q2; m.val_buy = Math.max(0, +(+m.val_buy + d.dBuy).toFixed(2)); m.val_sell = Math.max(0, +(+m.val_sell + d.dSell).toFixed(2)); await db.upd('rep_moves', m.id, { qty_base: m.qty_base, val_buy: m.val_buy, val_sell: m.val_sell }); } }
+          else { m.qty_base = q2; m.val_buy = Math.max(0, +(+m.val_buy + d.dBuy).toFixed(2)); m.val_sell = Math.max(0, +(+m.val_sell + d.dSell).toFixed(2)); await db.upd('rep_moves', m.id, { qty_base: m.qty_base, val_buy: m.val_buy, val_sell: m.val_sell }); }
+        }
       } else {
-        const its = await db.list('items', '?select=id,stock_base');
-        for (const [i, d] of Object.entries(agg)) { const it = its.find(x => x.id == i); if (d > 0 && (!it || it.stock_base < d)) throw Error('رصيد المخزن غير كافٍ لزيادة الكمية'); }
+        for (const [i, d] of Object.entries(agg)) { const it = its.find(x => x.id == i); if (d > 0 && (!it || it.stock_base < d)) throw Error('رصيد المخزن غير كافٍ لزيادة الكمية: ' + (it ? it.name : i)); }
         for (const [i, d] of Object.entries(agg)) { const it = its.find(x => x.id == i); if (d && it) await db.upd('items', it.id, { stock_base: +it.stock_base - d }); }
       }
       await db.upd('invoices', v.id, { lines: keep, total: tot1, discount: d1, paid: v.paid == null ? v.total : v.paid, orig_total: v.orig_total != null ? v.orig_total : v.total, status: keep.length ? (v.status == 'partial' ? 'partial' : 'edited') : 'cancelled' });
