@@ -74,3 +74,7 @@ create policy open_sales_returns on sales_returns for all using (true) with chec
 grant all on all tables in schema public to anon, authenticated;
 grant all on all sequences in schema public to anon, authenticated;
 notify pgrst, 'reload schema';
+
+-- ===== الإصدار 7: المبالغ المستحقة على العملاء =====
+alter table invoices add column if not exists note text;
+notify pgrst, 'reload schema';

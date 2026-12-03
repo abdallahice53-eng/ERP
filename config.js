@@ -133,9 +133,11 @@ const ui = {
   form(t, fs, fn, ok = 'حفظ') {
     const fh = f => { const id = 'f_' + f.k, v = f.v ?? '';
       if (f.t == 'select') return `<label>${f.l}</label><select id=${id} ${f.x ? `onchange="${f.x}"` : ''}>${(f.o || []).map(([a, b]) => `<option value="${esc(a)}"${a == v ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>`;
+      if (f.t == 'combo') return `<label>${f.l}</label><input id=${id} list=${id}_l autocomplete=off placeholder="اكتب للبحث أو اختر من القائمة" value="${esc(f.v ?? '')}"><datalist id=${id}_l>${(f.o || []).map(([a, b]) => `<option value="${esc(b)}">`).join('')}</datalist>`;
       if (f.t == 'checks') return `<label>${f.l}</label>` + f.o.map(([a, b]) => `<label class=chk><input type=checkbox name=${id} value="${a}"${(v || []).includes(a) ? ' checked' : ''}>${b}</label>`).join('');
       return `<label>${f.l}</label><input id=${id} type=${f.t || 'text'} value="${esc(v)}">`; };
-    const val = f => f.t == 'checks' ? [...document.getElementsByName('f_' + f.k)].filter(c => c.checked).map(c => c.value) : $('f_' + f.k).value.trim();
+    const cmv = f => { const t = $('f_' + f.k).value.trim().toLowerCase(), o = f.o || []; if (!t) return ''; let m = o.filter(([a, b]) => String(b).toLowerCase() == t); if (m.length == 1) return String(m[0][0]); m = o.filter(([a, b]) => String(b).toLowerCase().includes(t)); return m.length == 1 ? String(m[0][0]) : ''; };
+    const val = f => f.t == 'combo' ? cmv(f) : f.t == 'checks' ? [...document.getElementsByName('f_' + f.k)].filter(c => c.checked).map(c => c.value) : $('f_' + f.k).value.trim();
     window._ff = async () => { try { const o = {}; fs.forEach(f => o[f.k] = val(f)); await fn(o); ui.close(); toast('تم بنجاح'); await load(); } catch (e) { toast(e.message, 1); } };
     ui.show(t, fs.map(fh).join('') + `<p><button class=btn onclick=_ff()>${ok}</button></p>`);
   }
@@ -311,7 +313,7 @@ const LG = {
   },
   paid: v => (v.paid == null ? +v.total : +v.paid) + LG.d.pay.filter(p => p.invoice_id == v.id).reduce((a, p) => a + +p.amount, 0),
   rem: v => Math.max(0, +(v.total - LG.paid(v)).toFixed(2)),
-  st: v => v.status == 'cancelled' ? 'ملغاة' : (LG.rem(v) <= 0 ? 'مسددة' : LG.paid(v) > 0 ? 'جزئي' : 'غير مسددة') + (v.status == 'partial' ? ' (مرتجع جزئي)' : ''),
+  st: v => v.status == 'cancelled' ? 'ملغاة' : (LG.rem(v) <= 0 ? 'مسددة' : LG.paid(v) > 0 ? 'جزئي' : 'غير مسددة') + (v.status == 'partial' ? ' (مرتجع جزئي)' : '') + (v.status == 'edited' ? ' (معدّلة)' : '') + (v.status == 'due' ? ' (مستحق)' : ''),
   sum(cid) { const a = LG.d.inv.filter(v => v.customer_id == cid); return { n: a.length, t: a.reduce((s, v) => s + +v.total, 0), p: a.reduce((s, v) => s + LG.paid(v), 0), r: a.reduce((s, v) => s + LG.rem(v), 0) }; },
   cn: id => LG.d.cus.find(c => c.id == id)?.name || '—',
   async debts(f) {
@@ -322,7 +324,7 @@ const LG = {
       `<p>${bt('المتبقي عليهم فقط', 'LG.debts(1)', f ? '' : 'g')}${bt('كل العملاء', 'LG.debts(0)', f ? 'g' : '')}${bt('تصدير Excel', 'LG.xl()', 'g')}</p>`
       + ui.stats([['عدد العملاء', rows.length], ['إجمالي المشتريات', sm('t')], ['إجمالي المدفوع', sm('p')], ['إجمالي المتبقي', sm('r')]])
       + ui.find('lgt') + '<div id=lgt>' + ui.table(['الكود', 'الاسم', 'الهاتف', 'الفواتير', 'إجمالي المشتريات', 'المدفوع', 'المتبقي', ''],
-        rows.map(x => [x.c.code, x.c.name, x.c.phone, x.n, money(x.t), money(x.p), money(x.r), { h: bt('السجل', `LG.cust(${x.c.id})`, 'g') + (x.r > 0 && Auth.can('sa.add') ? bt('تحصيل', `LG.pay(${x.c.id})`) : '') }])) + '</div>');
+        rows.map(x => [x.c.code, x.c.name, x.c.phone, x.n, money(x.t), money(x.p), money(x.r), { h: bt('السجل', `LG.cust(${x.c.id})`, 'g') + (x.r > 0 && Auth.can('sa.add') ? bt('تحصيل', `LG.pay(${x.c.id})`) : '') + (Auth.can('sa.add') ? bt('مستحق', `LG.due(${x.c.id})`, 'g') : '') + (x.r > 0 ? bt('واتساب', `LG.waDebt(${x.c.id})`, 'g') : '') }])) + '</div>');
   },
   xl() { exportCSV('customers-balances', [['الكود', 'الاسم', 'الهاتف', 'الفواتير', 'إجمالي المشتريات', 'المدفوع', 'المتبقي'], ...(LG.last || []).map(x => [x.c.code, x.c.name, x.c.phone, x.n, x.t, x.p, x.r])]); },
   async cust(id) {
@@ -333,9 +335,9 @@ const LG = {
       ...LG.d.pay.filter(p => p.customer_id == id).map(p => ({ id: p.id, t: p.created_at, c: code(p.invoice_id), a: p.amount, m: p.method, w: p.emp_name, k: p.amount < 0 ? 'رد مرتجع' : 'تحصيل لاحق' }))].sort((x, y) => x.t < y.t ? 1 : -1);
     screen('سجل العميل: ' + esc(c.name) + ' (' + esc(c.code) + ')',
       ui.stats([['إجمالي الفواتير', money(s.t)], ['إجمالي ما دفعه', money(s.p)], ['المتبقي عليه', money(s.r)], ['عدد الفواتير', s.n]])
-      + `<p>${Auth.can('sa.add') && s.r > 0 ? bt('تحصيل دفعة', `LG.pay(${id})`) : ''}${bt('كل العملاء', 'LG.debts(0)', 'g')}</p><small>${esc(c.phone || '')} ${esc(c.location || '')}</small>`
-      + '<h3>الفواتير (والمتبقي منها)</h3>' + ui.table(['الكود', 'التاريخ', 'المنفذ (مورد المبيعات)', 'الإجمالي', 'المدفوع', 'المتبقي', 'الحالة', ''],
-        a.map(v => [v.code, dt(v.created_at), v.emp_name, money(v.total), money(LG.paid(v)), money(LG.rem(v)), LG.st(v), { h: (LG.rem(v) > 0 && Auth.can('sa.add') ? bt('تحصيل', `LG.pay(${id},${v.id})`) : '') + (Auth.can('sa.add') && v.status != 'cancelled' ? bt('مرتجع', `RET.form(${v.id})`, 'g') : '') + bt('طباعة', `LG.pr(${v.id})`, 'g') }]))
+      + `<p>${Auth.can('sa.add') && s.r > 0 ? bt('تحصيل دفعة', `LG.pay(${id})`) : ''}${Auth.can('sa.add') ? bt('إضافة مبلغ مستحق', `LG.due(${id})`) : ''}${s.r > 0 ? bt('إرسال المتبقي واتساب', `LG.waDebt(${id})`, 'g') : ''}${bt('كل العملاء', 'LG.debts(0)', 'g')}</p><small>${esc(c.phone || '')} ${esc(c.location || '')}</small>`
+      + '<h3>الفواتير (والمتبقي منها)</h3>' + ui.table(['الكود', 'التاريخ', 'البيان', 'المنفذ (مورد المبيعات)', 'الإجمالي', 'المدفوع', 'المتبقي', 'الحالة', ''],
+        a.map(v => [v.code, dt(v.created_at), v.status == 'due' ? (v.note || '') : '', v.emp_name, money(v.total), money(LG.paid(v)), money(LG.rem(v)), LG.st(v), { h: (LG.rem(v) > 0 && Auth.can('sa.add') ? bt('تحصيل', `LG.pay(${id},${v.id})`) : '') + (EDT.can(v) ? bt('تعديل', `EDT.form(${v.id})`, 'g') : '') + (Auth.can('sa.add') && v.status != 'cancelled' && v.status != 'due' ? bt('مرتجع', `RET.form(${v.id})`, 'g') : '') + bt('طباعة', `LG.pr(${v.id})`, 'g') + (LG.admin() && v.status == 'due' ? bt('حذف', `LG.ddue(${v.id})`, 'd') : '') }]))
       + '<h3>ما دفعه العميل</h3>' + ui.table(['التاريخ', 'الفاتورة', 'المبلغ', 'الطريقة', 'استلمها', 'النوع', ...(LG.admin() ? [''] : [])], ps.map(p => [dt(p.t), p.c, money(p.a), p.m, p.w, p.k, ...(LG.admin() ? [{ h: p.id ? bt('حذف', `LG.dpay(${p.id})`, 'd') : '' }] : [])]))
       + (LG.d.ret.filter(r => r.customer_id == id).length ? '<h3>المرتجعات والإلغاء</h3>' + ui.table(['التاريخ', 'الفاتورة', 'النوع', 'قيمة المرتجع', 'رُدّ نقداً', 'المنفذ'], LG.d.ret.filter(r => r.customer_id == id).map(r => [dt(r.created_at), r.invoice_code, r.kind == 'cancel' ? 'إلغاء فاتورة' : 'مرتجع', money(r.amount), money(r.refund), r.emp_name])) : ''));
   },
@@ -348,7 +350,29 @@ const LG = {
       if (tx.length) await db.del('treasury', tx[0].id); await db.del('payments', id); toast('تم الحذف'); load();
     } catch (e) { toast(e.message, 1); }
   },
-  pr(id) { const v = LG.d.inv.find(x => x.id == id); printDoc({ ...v, paid: LG.paid(v) }, 'العميل', LG.cn(v.customer_id)); },
+  pr(id) { const v = LG.d.inv.find(x => x.id == id), c = LG.d.cus.find(x => x.id == v.customer_id); PRN.menu({ ...v, paid: LG.paid(v), lines: v.status == 'due' ? [{ name: v.note || 'مبلغ مستحق', unit: '', q: 1, p: v.total }] : v.lines }, 'العميل', c ? c.name : '', c); },
+  due(cid) {
+    const c = LG.d.cus.find(x => x.id == cid); if (!c) return;
+    ui.form('إضافة مبلغ مستحق على ' + esc(c.name), [{ k: 'a', l: 'المبلغ المستحق', t: 'number' }, { k: 'n', l: 'البيان (سبب الاستحقاق)' }], async o => {
+      need('sa.add'); const a = +o.a, u = Auth.user(); if (!(a > 0)) throw Error('أدخل مبلغاً صحيحاً'); if (!o.n) throw Error('اكتب البيان');
+      await db.add('invoices', { code: 'DUE-' + Date.now().toString().slice(-7), customer_id: cid, total: a, discount: 0, paid: 0, pay_method: 'مستحق', lines: [], emp_name: u.name, emp_id: u.id, status: 'due', note: o.n });
+    }, 'إضافة');
+  },
+  async ddue(id) {
+    try { if (!LG.admin()) throw Error('للمدير فقط'); const v = LG.d.inv.find(x => x.id == id); if (!confirm('حذف المبلغ المستحق ' + v.code + ' وكل دفعاته؟')) return;
+      await db.delw('treasury', '?doc=eq.' + encodeURIComponent(v.code)); await db.del('invoices', id); toast('تم الحذف'); load(); } catch (e) { toast(e.message, 1); }
+  },
+  async waDebt(cid) {
+    try {
+      await LG.load(); const c = LG.d.cus.find(x => x.id == cid), a = LG.d.inv.filter(v => v.customer_id == cid && LG.rem(v) > 0).sort((x, y) => x.id - y.id);
+      if (!a.length) return toast('لا توجد فواتير متبقية على هذا العميل', 1);
+      const ph = await PRN.phone(c); if (!ph) return; try { await document.fonts.load('bold 16px Tajawal'); } catch (e) {}
+      const tot = a.reduce((s, v) => s + LG.rem(v), 0);
+      const cv = PRN.draw({ title: 'كشف الفواتير المتبقية', sub: ['العميل: ' + c.name, 'التاريخ: ' + dt(new Date().toISOString())], cols: [['الفاتورة', .27], ['التاريخ', .23], ['الإجمالي', .16], ['المدفوع', .16], ['المتبقي', .18]],
+        rows: a.map(v => [v.status == 'due' ? (v.note || v.code) : v.code, ld(v.created_at), money(v.total), money(LG.paid(v)), money(LG.rem(v))]), foot: [['إجمالي المتبقي', money(tot), 1]] });
+      await PRN.send(cv, ph, 'السلام عليكم، المتبقي عليكم ' + money(tot) + ' - ' + (CO.company || ''), 'statement-' + (c.code || cid));
+    } catch (e) { toast(e.message, 1); }
+  },
   async pay(cid, iid) {
     await LG.load(); const c = LG.d.cus.find(x => x.id == cid), u = Auth.user();
     const open = LG.d.inv.filter(v => v.customer_id == cid && LG.rem(v) > 0).sort((a, b) => a.id - b.id);
@@ -420,6 +444,106 @@ const RET = {
       if (refund > 0) { await db.add('payments', { invoice_id: v.id, customer_id: v.customer_id, amount: -refund, method: 'مرتجع', treasury_id: tid, emp_id: u.id, emp_name: u.name }); await T.tx(tid, 'out', refund, 'مرتجع ' + v.code + (all ? ' (إلغاء)' : ''), 'return', v.code); }
       await db.add('sales_returns', { code: 'RET-' + Date.now().toString().slice(-7), invoice_id: v.id, invoice_code: v.code, customer_id: v.customer_id, kind: all ? 'cancel' : 'return', lines: rl, amount: amt, refund, treasury_id: refund > 0 ? tid : null, emp_id: u.id, emp_name: u.name });
       ui.close(); toast(all ? 'تم إلغاء الفاتورة' : 'تم تسجيل المرتجع'); load();
+    } catch (e) { toast(e.message, 1); }
+  }
+};
+
+
+/* --- الطباعة ومشاركة الفاتورة كصورة على واتساب --- */
+const PRN = {
+  menu(v, label, party, cus) {
+    PRN.c = { v, label, party, cus };
+    ui.show('فاتورة ' + esc(v.code), '<p><button class=btn onclick="PRN.print()">طباعة عادية</button></p><p><button class=btn style="background:#25a244" onclick="PRN.wa()">إرسال صورة الفاتورة على واتساب</button></p>');
+  },
+  print() { ui.close(); printDoc(PRN.c.v, PRN.c.label, PRN.c.party); },
+  norm(t) { let p = String(t || '').replace(/\D/g, ''); if (p.startsWith('00')) p = p.slice(2); else if (p.startsWith('0')) p = '20' + p.slice(1); else if (p.length == 10 && p[0] == '1') p = '20' + p; return p.length >= 10 ? p : ''; },
+  async phone(cus) {
+    let p = PRN.norm(cus && cus.phone); if (p) return p;
+    const x = prompt('أدخل رقم واتساب العميل (مثال 01012345678)'); p = PRN.norm(x); if (!p) { toast('الرقم غير صحيح أو لم يُدخل', 1); return ''; }
+    if (cus && cus.id) { try { await db.upd('customers', cus.id, { phone: String(x).trim() }); cus.phone = String(x).trim(); } catch (e) {} }
+    return p;
+  },
+  async wa() {
+    try {
+      const { v, party, cus } = PRN.c; const ph = await PRN.phone(cus); if (!ph) return; try { await document.fonts.load('bold 16px Tajawal'); } catch (e) {}
+      const paid = v.paid != null && v.paid < v.total;
+      const cv = PRN.draw({ title: 'فاتورة', sub: ['رقم الفاتورة: ' + v.code, 'العميل: ' + party, 'المنفذ: ' + v.emp_name, 'التاريخ: ' + dt(v.created_at)],
+        cols: [['الصنف', .4], ['الكمية', .2], ['السعر', .16], ['الإجمالي', .24]], rows: (v.lines || []).map(l => [l.name, l.q + ' ' + (l.unit || ''), l.p, +(l.q * l.p).toFixed(2)]),
+        foot: [...(v.discount ? [['الخصم', money(v.discount)]] : []), ['الإجمالي', money(v.total), 1], ...(paid ? [['المدفوع', money(v.paid)], ['المتبقي', money(v.total - v.paid), 1]] : []), ...(v.pay_method ? [['طريقة الدفع', v.pay_method]] : [])] });
+      ui.close(); await PRN.send(cv, ph, 'فاتورة ' + v.code + ' - ' + (CO.company || ''), v.code);
+    } catch (e) { toast(e.message, 1); }
+  },
+  draw(o) {
+    const W = 640, P = 24, RH = 34, H = 130 + o.sub.length * 26 + (o.rows.length + 1) * RH + o.foot.length * 38 + 30, cv = document.createElement('canvas');
+    cv.width = W * 2; cv.height = H * 2; const c = cv.getContext('2d'); c.scale(2, 2); c.direction = 'rtl';
+    const F = (b, s) => { c.font = (b ? 'bold ' : '') + s + 'px Tajawal, Arial, sans-serif'; }, fit = (t, w) => { t = String(t ?? ''); while (t.length > 1 && c.measureText(t).width > w) t = t.slice(0, -2) + '…'; return t; };
+    c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); let y = 44;
+    c.textAlign = 'center'; c.fillStyle = '#17324d'; F(1, 26); c.fillText(fit(CO.company || '', W - 60), W / 2, y); y += 30;
+    c.fillStyle = '#667'; F(0, 17); c.fillText(o.title, W / 2, y); y += 10;
+    c.textAlign = 'right'; c.fillStyle = '#222'; F(0, 15); o.sub.forEach(t => { y += 26; c.fillText(fit(t, W - 2 * P), W - P, y); }); y += 18;
+    const tw = W - 2 * P; let xr = W - P; const xs = o.cols.map(([l, f]) => { const w = tw * f, r = xr; xr -= w; return [r, w]; });
+    c.fillStyle = '#e8eef3'; c.fillRect(P, y, tw, RH); c.fillStyle = '#17324d'; F(1, 15);
+    o.cols.forEach(([l], k) => c.fillText(fit(l, xs[k][1] - 12), xs[k][0] - 8, y + 23)); y += RH; F(0, 15);
+    o.rows.forEach((r, i) => { if (i % 2) { c.fillStyle = '#f7f9fb'; c.fillRect(P, y, tw, RH); } c.fillStyle = '#222'; r.forEach((t, k) => c.fillText(fit(t, xs[k][1] - 12), xs[k][0] - 8, y + 23)); c.strokeStyle = '#e3e8ee'; c.beginPath(); c.moveTo(P, y + RH); c.lineTo(W - P, y + RH); c.stroke(); y += RH; });
+    y += 12; o.foot.forEach(([l, v, b]) => { F(b, b ? 19 : 16); c.fillStyle = b ? '#17324d' : '#333'; c.textAlign = 'right'; c.fillText(l, W - P, y + 24); c.textAlign = 'left'; c.fillText(String(v), P, y + 24); y += 38; });
+    return cv;
+  },
+  async send(cv, ph, text, name) {
+    const blob = await new Promise(r => cv.toBlob(r, 'image/png')), file = new File([blob], name + '.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) { try { await navigator.share({ files: [file], text }); return toast('اختر واتساب ثم محادثة العميل'); } catch (e) { if (e.name == 'AbortError') return; } }
+    let ok = false; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); ok = true; } catch (e) {}
+    if (!ok) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '.png'; a.click(); }
+    window.open('https://wa.me/' + ph + '?text=' + encodeURIComponent(text), '_blank');
+    toast(ok ? 'تم نسخ الصورة: الصقها (Ctrl+V) في محادثة العميل ثم أرسل' : 'نُزّلت الصورة: أرفقها في محادثة العميل');
+  }
+};
+
+/* --- تعديل الفاتورة (للمدير دائماً، وللمورد خلال 12 ساعة من إنشائها) --- */
+const EDT = {
+  can(v) { const u = Auth.user(); if (!v || v.status == 'cancelled' || v.status == 'due' || !(v.lines || []).length) return false; if (u.role == 'admin') return true; return u.role == 'rep' && v.emp_id == u.id && Date.now() - new Date(v.created_at).getTime() < 12 * 36e5; },
+  async form(id) {
+    const v = (await db.list('invoices', '?select=*&id=eq.' + id))[0];
+    if (!v || !EDT.can(v)) return toast('لا يمكن تعديل هذه الفاتورة (للمدير دائماً، وللمورد خلال 12 ساعة من إنشائها)', 1);
+    const adm = Auth.user().role == 'admin', tr = adm ? await T.all() : [await T.mine()];
+    if (!adm && (await db.list('rep_moves', '?select=id,dep_req&kind=eq.sale&ref=eq.' + v.code)).some(m => m.dep_req)) return toast('تم توريد مبيعات هذه الفاتورة، اطلب من المدير تعديلها', 1);
+    EDT.v = v;
+    ui.show('تعديل الفاتورة ' + esc(v.code), '<small>غيّر الكمية (اكتب 0 لحذف البند). يتعدّل المخزون والمبالغ تلقائياً، وإن زاد المدفوع عن الإجمالي الجديد يُسحب الفرق من الخزينة، وإن زاد الإجمالي يظهر الفرق متبقياً على العميل.</small>'
+      + ui.table(['الصنف', 'الوحدة', 'الكمية', 'السعر'], v.lines.map((l, k) => [l.name, l.unit, { h: `<input type=number min=0 step=any id=ed_q${k} value=${l.q} style="width:90px">` }, { h: adm ? `<input type=number min=0 step=any id=ed_p${k} value=${l.p} style="width:90px">` : String(l.p) }]))
+      + '<label>يُسحب الفرق المردود (إن وجد) من خزينة</label><select id=ed_t ' + (adm ? '' : 'disabled') + '>' + op(tr.map(t => [t.id, t.name])) + '</select><p><button class=btn onclick="EDT.go()">حفظ التعديل</button></p>');
+    $('ed_t').value = (tr.find(t => t.id == v.treasury_id) || tr[0]).id;
+  },
+  async go() {
+    try {
+      const u = Auth.user(), adm = u.role == 'admin', v = (await db.list('invoices', '?select=*&id=eq.' + EDT.v.id))[0];
+      if (!EDT.can(v)) throw Error('لا يمكن تعديل هذه الفاتورة الآن');
+      const mv = await db.list('rep_moves', '?select=*&kind=eq.sale&ref=eq.' + v.code);
+      if (!adm && mv.some(m => m.dep_req)) throw Error('تم توريد مبيعات هذه الفاتورة');
+      const nl = v.lines.map((l, k) => ({ l, q: Math.max(0, +($('ed_q' + k).value) || 0), p: adm ? Math.max(0, +($('ed_p' + k).value) || 0) : +l.p }));
+      if (!nl.some(x => x.q != x.l.q || x.p != x.l.p)) throw Error('لم يتغير شيء');
+      if (nl.some(x => x.q > 0 && !(x.p > 0))) throw Error('السعر يجب أن يكون أكبر من صفر');
+      const sub0 = v.lines.reduce((a, l) => a + l.q * l.p, 0), d0 = +v.discount || 0, f0 = sub0 > 0 ? (sub0 - d0) / sub0 : 1;
+      const keep = nl.filter(x => x.q > 0).map(x => ({ ...x.l, q: x.q, p: x.p, base: Math.round(x.q * x.l.base / x.l.q), c: x.l.c != null ? +(x.l.c * x.q / x.l.q).toFixed(4) : x.l.c }));
+      const sub1 = keep.reduce((a, l) => a + l.q * l.p, 0), d1 = sub0 > 0 ? +(d0 * sub1 / sub0).toFixed(2) : 0, tot1 = keep.length ? +(sub1 - d1).toFixed(2) : 0, f1 = sub1 > 0 ? (sub1 - d1) / sub1 : 1;
+      const dl = nl.map(x => ({ id: x.l.id, db: (x.q > 0 ? Math.round(x.q * x.l.base / x.l.q) : 0) - x.l.base, dBuy: x.l.c != null ? (x.q > 0 ? x.l.c * x.q / x.l.q : 0) - x.l.c : 0, dSell: x.q * x.p * f1 - x.l.q * x.l.p * f0 }));
+      const agg = {}; dl.forEach(d => agg[d.id] = (agg[d.id] || 0) + d.db);
+      const pays = await db.list('payments', '?select=amount&invoice_id=eq.' + v.id), P = (v.paid == null ? +v.total : +v.paid) + pays.reduce((a, p) => a + +p.amount, 0);
+      const refund = Math.max(0, +(P - tot1).toFixed(2)), tid = adm ? +$('ed_t').value : (await T.mine()).id;
+      if (refund > 0) { const b = await T.bal(tid); if (b < refund) throw Error('رصيد الخزينة لا يكفي لرد ' + money(refund) + ' (رصيدها ' + money(b) + ')'); }
+      if (mv.length) {
+        const rs = await db.list('rep_stock', '?select=*&emp_id=eq.' + mv[0].emp_id);
+        for (const [i, d] of Object.entries(agg)) { const r = rs.find(x => x.item_id == i); if (d > 0 && (!r || r.qty_base < d)) throw Error('رصيد غير كافٍ في مخزون المورد لزيادة الكمية'); }
+        for (const [i, d] of Object.entries(agg)) { if (!d) continue; const r = rs.find(x => x.item_id == i); r ? await db.upd('rep_stock', r.id, { qty_base: +r.qty_base - d }) : await db.add('rep_stock', { emp_id: mv[0].emp_id, item_id: +i, qty_base: -d }); }
+        for (const d of dl) { const m = mv.find(x => x.item_id == d.id); if (!m || (!d.db && !d.dSell && !d.dBuy)) continue; const q2 = +m.qty_base + d.db;
+          if (q2 <= 0) { await db.del('rep_moves', m.id); mv.splice(mv.indexOf(m), 1); }
+          else { m.qty_base = q2; m.val_buy = Math.max(0, +(+m.val_buy + d.dBuy).toFixed(2)); m.val_sell = Math.max(0, +(+m.val_sell + d.dSell).toFixed(2)); await db.upd('rep_moves', m.id, { qty_base: m.qty_base, val_buy: m.val_buy, val_sell: m.val_sell }); } }
+      } else {
+        const its = await db.list('items', '?select=id,stock_base');
+        for (const [i, d] of Object.entries(agg)) { const it = its.find(x => x.id == i); if (d > 0 && (!it || it.stock_base < d)) throw Error('رصيد المخزن غير كافٍ لزيادة الكمية'); }
+        for (const [i, d] of Object.entries(agg)) { const it = its.find(x => x.id == i); if (d && it) await db.upd('items', it.id, { stock_base: +it.stock_base - d }); }
+      }
+      await db.upd('invoices', v.id, { lines: keep, total: tot1, discount: d1, paid: v.paid == null ? v.total : v.paid, orig_total: v.orig_total != null ? v.orig_total : v.total, status: keep.length ? (v.status == 'partial' ? 'partial' : 'edited') : 'cancelled' });
+      if (refund > 0) { await db.add('payments', { invoice_id: v.id, customer_id: v.customer_id, amount: -refund, method: 'تعديل فاتورة', treasury_id: tid, emp_id: u.id, emp_name: u.name }); await T.tx(tid, 'out', refund, 'تعديل فاتورة ' + v.code, 'return', v.code); }
+      ui.close(); toast('تم تعديل الفاتورة'); load();
     } catch (e) { toast(e.message, 1); }
   }
 };
