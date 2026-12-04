@@ -3,7 +3,7 @@ let S={};
 const U=i=>i.units_per_pack||1,su=i=>i.sell_unit||spk(i)/U(i),cpw=i=>i.stock_base/U(i)*(swh(i)-i.buy_price),cpu=i=>i.stock_base*(su(i)-i.buy_price/U(i)),ppw=i=>swh(i)-i.buy_price,ppp=i=>spk(i)-i.buy_price,ppu=i=>su(i)-i.buy_price/U(i);
 (async()=>{if(await boot('المخازن','wh.view'))load()})();
 const W=i=>S.wh.find(x=>x.id==i);
-async function load(){[S.wh,S.cat,S.it]=await Promise.all(['warehouses','categories','items'].map(t=>db.list(t)));SCR?SCR():draw()}
+async function load(){[S.wh,S.cat,S.it]=await Promise.all(['warehouses','categories','items'].map(t=>db.list(t)));SCR?SCR():draw();if(!window.H0){H0=1;if(location.hash=='#all')scrAll()}}
 const wst=w=>{const it=S.it.filter(i=>i.warehouse_id==w.id);return{n:it.length,c:S.cat.filter(c=>c.warehouse_id==w.id).length,cost:it.reduce((a,i)=>a+cval(i),0),pw:it.reduce((a,i)=>a+cpw(i),0),pr:it.reduce((a,i)=>a+cprof(i),0),pu:it.reduce((a,i)=>a+cpu(i),0)}};
 const catOpts=wid=>S.cat.filter(c=>!wid||c.warehouse_id==wid).map(c=>[c.id,W(c.warehouse_id)?.name+' / '+cname(S.cat,c.id)]);
 const tile=w=>{const s=wst(w);return `<div class=wc><h4>${esc(w.name)} <small>(${esc(w.code)})</small></h4><div class=m><span>الفئات: ${s.c}</span><span>الأصناف: ${s.n}</span><span>قيمة الشراء: ${money(s.cost)}</span><span>ربح متوقع (جملة): ${money(s.pw)}</span><span>ربح متوقع (بيع): ${money(s.pr)}</span><span>ربح متوقع (فردي): ${money(s.pu)}</span></div>${bt('فتح',`scrWh(${w.id})`)}${Auth.can('wh.edit')?bt('تعديل',`editWh(${w.id})`,'g'):''}${Auth.can('wh.del')?bt('حذف',`delWh(${w.id})`,'d'):''}</div>`};

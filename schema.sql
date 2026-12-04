@@ -78,3 +78,7 @@ notify pgrst, 'reload schema';
 -- ===== الإصدار 7: المبالغ المستحقة على العملاء =====
 alter table invoices add column if not exists note text;
 notify pgrst, 'reload schema';
+
+-- ===== الإصدار 8: ربط العملاء بمن سجّلهم =====
+alter table customers add column if not exists emp_id bigint;
+notify pgrst, 'reload schema';

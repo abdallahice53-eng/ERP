@@ -3,9 +3,9 @@ const M=[['warehouses.html','المخازن','الأصناف والفئات وا
 const Q=[['sales.html#new','فاتورة بيع','','sa.add','inv'],['purchases.html#new','فاتورة شراء','','pu.add','cart'],['sales.html#debts','المتبقي على العملاء','','sa.view','debt'],['sales.html#cus','العملاء','','sa.view','users'],['warehouses.html','المخزون','','wh.view','box'],['reps.html','موردو المبيعات','','rp.any','truck']];
 (async()=>{if(await boot('الرئيسية','',1))load()})();
 async function load(){const st=[];let inv=[],pc=0;
- if(Auth.can('sa.view')){await LG.load();const al=LG.d.inv;inv=al.filter(v=>v.status!='due');const t=inv.filter(v=>ld(v.created_at)==tod());st.push(['مبيعات اليوم',money(t.reduce((a,v)=>a+v.total,0))],['فواتير اليوم',t.length],['المتبقي على العملاء',money(al.reduce((a,v)=>a+LG.rem(v),0))])}
- if(Auth.can('ac.view')){const tr=await db.list('treasury');st.push(['رصيد الخزينة',money(tr.reduce((a,x)=>a+(x.kind=='in'?1:-1)*x.amount,0))])}
- if(Auth.can('wh.view'))st.push(['عدد الأصناف',(await db.list('items','?select=id')).length]);
- if(Auth.can('ap.any')){pc=await pendCount();st.push(['طلبات بانتظار الاعتماد',pc])}
+ if(Auth.can('sa.view')){await LG.load();const al=LG.d.inv;inv=al.filter(v=>v.status!='due');const t=inv.filter(v=>ld(v.created_at)==tod());st.push(['مبيعات اليوم',money(t.reduce((a,v)=>a+v.total,0)),()=>location='sales.html#today'],['فواتير اليوم',t.length,()=>location='sales.html#today'],['المتبقي على العملاء',money(al.reduce((a,v)=>a+LG.rem(v),0)),()=>location='sales.html#debts','db'])}
+ if(Auth.can('ac.view')){const tr=await db.list('treasury');st.push(['رصيد الخزينة',money(tr.reduce((a,x)=>a+(x.kind=='in'?1:-1)*x.amount,0)),()=>location='accounts.html#tr'])}
+ if(Auth.can('wh.view'))st.push(['عدد الأصناف',(await db.list('items','?select=id')).length,()=>location='warehouses.html#all']);
+ if(Auth.can('ap.any')){pc=await pendCount();st.push(['طلبات بانتظار الاعتماد',pc,()=>location='approvals.html'])}
  $('app').innerHTML=ui.stats(st)+'<h3 class=sec>الاختصارات السريعة</h3>'+ui.cards(Q.map(q=>({t:q[1],i:q[4],p:q[3],f:()=>location=q[0]})))+'<h3 class=sec>الأقسام</h3>'+ui.cards(M.map(m=>({t:m[1],d:m[2],i:m[4],p:m[3],b:m[0]=='approvals.html'?pc:0,f:()=>location=m[0]})),1)+(inv.length?'<h3 class=sec>آخر الفواتير</h3>'+ui.table(['الكود','المبلغ','المتبقي','الدفع','الوقت'],inv.slice(0,6).map(v=>[v.code,money(v.total),LG.rem(v)>0?money(LG.rem(v)):'—',v.pay_method,dt(v.created_at)])):'')}
 </script></body></html>

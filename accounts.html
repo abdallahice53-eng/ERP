@@ -3,7 +3,7 @@ let S={};
 (async()=>{if(await boot('الحسابات','ac.view'))load()})();
 const TY={return:'مرتجع',collect:'تحصيل',sale:'مبيعات',purchase:'مشتريات',expense:'مصروف',salary:'مرتب',deposit:'توريد',transfer:'تحويل',open:'إيداع'};
 const tn=id=>S.tr.find(t=>t.id==id)?.name||'—',bal=id=>S.tx.filter(t=>t.treasury_id==id).reduce((a,t)=>a+(t.kind=='in'?1:-1)*t.amount,0);
-async function load(){[S.tr,S.tx,S.rq,S.inv,S.pi]=await Promise.all([T.all(),db.list('treasury'),db.list('requests'),db.list('invoices','?select=total,created_at,status'),db.list('purchase_invoices','?select=total,created_at')]);S.inv=S.inv.filter(v=>v.status!='due');SCR?SCR():draw()}
+async function load(){[S.tr,S.tx,S.rq,S.inv,S.pi]=await Promise.all([T.all(),db.list('treasury'),db.list('requests'),db.list('invoices','?select=total,created_at,status'),db.list('purchase_invoices','?select=total,created_at')]);S.inv=S.inv.filter(v=>v.status!='due');SCR?SCR():draw();if(!window.H0){H0=1;if(location.hash=='#tr')scrTr()}}
 let TXF={f:'',t:''};const isAdm=()=>Auth.user().role=='admin';
 const txA=tid=>S.tx.filter(t=>(!tid||t.treasury_id==tid)&&(!TXF.f||ld(t.created_at)>=TXF.f)&&(!TXF.t||ld(t.created_at)<=TXF.t));
 const txT=a=>ui.find('xtb')+'<div id=xtb>'+ui.table(['الوقت','الخزينة','الحركة','النوع','المبلغ','البيان',...(isAdm()?['']:[])],a.map(t=>[dt(t.created_at),tn(t.treasury_id),t.kind=='in'?'وارد':'صادر',TY[t.ref]||t.ref,money(t.amount),t.note,...(isAdm()?[{h:bt('حذف',`delTx(${t.id})`,'d')}]:[])]))+'</div>';
