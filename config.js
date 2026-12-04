@@ -55,7 +55,7 @@ const fl = (i, id) => [...document.querySelectorAll('#' + id + ' tr+tr')].forEac
 let SCR = null;
 const screen = (t, h) => { $('app').innerHTML = `<p><button class="btn g" onclick="SCR=null;draw()">← رجوع</button></p><h3>${t}</h3>${h}`; scrollTo(0, 0); };
 function printDoc(v, label, party) {
-  printHTML(`<h4>${esc(v.code)}</h4><h2>${esc(CO.company || '')}</h2><p>${label}: ${esc(party)}<br>المنفذ: ${esc(v.emp_name)}<br>${dt(v.created_at)}</p><table><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${v.lines.map(l => `<tr><td>${esc(l.name)}</td><td>${l.q} ${esc(l.unit)}</td><td>${l.p}</td><td>${+(l.q * l.p).toFixed(2)}</td></tr>`).join('')}</table>${v.discount ? `<p>الخصم: ${v.discount}</p>` : ''}<h3>الإجمالي: ${money(v.total)}</h3>${v.paid != null && v.paid < v.total ? `<p>المدفوع: ${money(v.paid)}<br><b>المتبقي: ${money(v.total - v.paid)}</b></p>` : ''}${v.pay_method ? `<p>الدفع: ${esc(v.pay_method)}</p>` : ''}`);
+  printHTML(`<h4>${esc(v.code)}</h4><h2>${esc(CO.company || '')}</h2><p>${label}: ${esc(party)}<br>المنفذ: ${esc(v.emp_name)}<br>${dt(v.created_at)}</p><table><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>${v.lines.map(l => `<tr><td>${esc(l.name)}</td><td>${l.q} ${esc(l.unit)}</td><td>${l.p}</td><td>${+(l.q * l.p).toFixed(2)}</td></tr>`).join('')}</table>${v.discount ? `<p>الخصم: ${v.discount}</p>` : ''}<h3>الإجمالي: ${money(v.total)}</h3>${v.paid != null && v.paid < v.total ? `<p>المدفوع: ${money(v.paid)}<br><b>المتبقي: ${money(v.total - v.paid)}</b></p>` : ''}${v.pay_method ? `<p>الدفع: ${esc(v.pay_method)}</p>` : ''}<p style="text-align:center;font-size:12px;color:#555;margin-top:16px"><b>تطوير: M.H.D</b><br>01004335462</p>`);
 }
 /* --- الخزائن --- */
 const T = {
@@ -476,7 +476,7 @@ const PRN = {
     } catch (e) { toast(e.message, 1); }
   },
   draw(o) {
-    const W = 640, P = 24, RH = 34, H = o.H || (130 + o.sub.length * 26 + (o.rows.length + 1) * RH + o.foot.length * 38 + 30), cv = document.createElement('canvas');
+    const W = 640, P = 24, RH = 34, H = o.H || (130 + o.sub.length * 26 + (o.rows.length + 1) * RH + o.foot.length * 38 + 90), cv = document.createElement('canvas');
     cv.width = W * 2; cv.height = H * 2; const c = cv.getContext('2d'); c.scale(2, 2); c.direction = 'rtl';
     const F = (b, s) => { c.font = (b ? 'bold ' : '') + s + 'px Tajawal, Arial, sans-serif'; }, fit = (t, w) => { t = String(t ?? ''); while (t.length > 1 && c.measureText(t).width > w) t = t.slice(0, -2) + '…'; return t; };
     c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); let y = 44;
@@ -488,6 +488,7 @@ const PRN = {
     o.cols.forEach(([l], k) => c.fillText(fit(l, xs[k][1] - 12), xs[k][0] - 8, y + 23)); y += RH; F(0, 15);
     o.rows.forEach((r, i) => { if (i % 2) { c.fillStyle = '#f7f9fb'; c.fillRect(P, y, tw, RH); } c.fillStyle = '#222'; r.forEach((t, k) => c.fillText(fit(t, xs[k][1] - 12), xs[k][0] - 8, y + 23)); c.strokeStyle = '#e3e8ee'; c.beginPath(); c.moveTo(P, y + RH); c.lineTo(W - P, y + RH); c.stroke(); y += RH; });
     y += 12; (o.noFoot ? [] : o.foot).forEach(([l, v, b]) => { F(b, b ? 19 : 16); c.fillStyle = b ? '#17324d' : '#333'; c.textAlign = 'right'; c.fillText(l, W - P, y + 24); c.textAlign = 'left'; c.fillText(String(v), P, y + 24); y += 38; });
+    c.textAlign = 'center'; c.fillStyle = '#6b7780'; F(1, 14); c.fillText('تطوير: M.H.D', W / 2, H - 34); F(0, 14); c.fillText('01004335462', W / 2, H - 14);
     return cv;
   },
   invSpec(v, party) {
@@ -501,7 +502,7 @@ const PRN = {
       rows: a.map(v => [v.status == 'due' ? (v.note || v.code) : v.code, ld(v.created_at), money(v.total), money(LG.paid(v)), money(LG.rem(v))]), foot: [['إجمالي المتبقي', money(a.reduce((s, v) => s + LG.rem(v), 0)), 1]] };
   },
   pages(o) {
-    const RH = 34, PH = 905, hh = 130 + o.sub.length * 26 + RH, fh = o.foot.length * 38 + 30, per = Math.max(4, Math.floor((PH - hh - fh) / RH)), ch = [];
+    const RH = 34, PH = 905, hh = 130 + o.sub.length * 26 + RH, fh = o.foot.length * 38 + 90, per = Math.max(4, Math.floor((PH - hh - fh) / RH)), ch = [];
     for (let i = 0; i < Math.max(1, o.rows.length); i += per) ch.push(o.rows.slice(i, i + per));
     return ch.map((rows, k) => PRN.draw({ ...o, rows, H: PH, noFoot: k < ch.length - 1, title: o.title + (ch.length > 1 ? ' (' + (k + 1) + '/' + ch.length + ')' : '') }));
   },
