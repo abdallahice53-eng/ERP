@@ -338,8 +338,8 @@ const LG = {
     screen('سجل العميل: ' + esc(c.name) + ' (' + esc(c.code) + ')',
       ui.stats([['إجمالي الفواتير', money(s.t)], ['إجمالي ما دفعه', money(s.p), null, 'pd'], ['المتبقي عليه', money(s.r), null, 'db'], ['عدد الفواتير', s.n]])
       + `<p>${Auth.can('sa.add') && s.r > 0 ? bt('تحصيل دفعة', `LG.pay(${id})`) : ''}${Auth.can('sa.add') ? bt('إضافة مبلغ مستحق', `LG.due(${id})`) : ''}${s.r > 0 ? bt('إرسال المتبقي واتساب', `LG.waDebt(${id})`, 'g') : ''}${bt('كل العملاء', 'LG.debts(0)', 'g')}</p><small>${esc(c.phone || '')} ${esc(c.location || '')}</small>`
-      + '<h3>الفواتير (والمتبقي منها)</h3>' + ui.table(['الكود', 'التاريخ', 'البيان', 'المنفذ (مورد المبيعات)', 'الإجمالي', 'المدفوع', 'المتبقي', 'الحالة', ''],
-        a.map(v => [v.code, dt(v.created_at), v.status == 'due' ? (v.note || '') : '', v.emp_name, money(v.total), hp(LG.paid(v)), hd(LG.rem(v)), LG.st(v), { h: (LG.rem(v) > 0 && Auth.can('sa.add') ? bt('تحصيل', `LG.pay(${id},${v.id})`) : '') + (EDT.can(v) ? bt('تعديل', `EDT.form(${v.id})`, 'g') : '') + (Auth.can('sa.add') && v.status != 'cancelled' && v.status != 'due' ? bt('مرتجع', `RET.form(${v.id})`, 'g') : '') + bt('طباعة', `LG.pr(${v.id})`, 'g') + (LG.admin() && v.status == 'due' ? bt('حذف', `LG.ddue(${v.id})`, 'd') : '') }]))
+      + '<h3>الفواتير (والمتبقي منها)</h3>' + ui.table(['الكود', 'التاريخ', 'الأصناف / البيان', 'المنفذ (مورد المبيعات)', 'الإجمالي', 'المدفوع', 'المتبقي', 'الحالة', ''],
+        a.map(v => [v.code, dt(v.created_at), itx(v), v.emp_name, money(v.total), hp(LG.paid(v)), hd(LG.rem(v)), LG.st(v), { h: (LG.rem(v) > 0 && Auth.can('sa.add') ? bt('تحصيل', `LG.pay(${id},${v.id})`) : '') + (EDT.can(v) ? bt('تعديل', `EDT.form(${v.id})`, 'g') : '') + (Auth.can('sa.add') && v.status != 'cancelled' && v.status != 'due' ? bt('مرتجع', `RET.form(${v.id})`, 'g') : '') + bt('طباعة', `LG.pr(${v.id})`, 'g') + (LG.admin() && v.status == 'due' ? bt('حذف', `LG.ddue(${v.id})`, 'd') : '') }]))
       + '<h3>ما دفعه العميل</h3>' + ui.table(['التاريخ', 'الفاتورة', 'المبلغ', 'الطريقة', 'استلمها', 'النوع', ...(LG.admin() ? [''] : [])], ps.map(p => [dt(p.t), p.c, hp(p.a), p.m, p.w, p.k, ...(LG.admin() ? [{ h: p.id ? bt('حذف', `LG.dpay(${p.id})`, 'd') : '' }] : [])]))
       + (LG.d.ret.filter(r => r.customer_id == id).length ? '<h3>المرتجعات والإلغاء</h3>' + ui.table(['التاريخ', 'الفاتورة', 'النوع', 'قيمة المرتجع', 'رُدّ نقداً', 'المنفذ'], LG.d.ret.filter(r => r.customer_id == id).map(r => [dt(r.created_at), r.invoice_code, r.kind == 'cancel' ? 'إلغاء فاتورة' : 'مرتجع', money(r.amount), money(r.refund), r.emp_name])) : ''));
   },
@@ -625,6 +625,7 @@ const EDT = {
 
 /* --- ألوان المدفوع والمديونية + مساعدات --- */
 const hp = n => ({ h: `<span class=pd>${money(n)}</span>` }), hd = n => ({ h: `<span class=${n > 0 ? 'db' : 'pd'}>${money(n)}</span>` });
+const itx = v => ({ h: v.status == 'due' ? esc(v.note || 'مبلغ مستحق') : (v.lines || []).map(l => esc(l.name) + ' × <b>' + l.q + '</b> ' + esc(l.unit || '')).join('<br>') });
 const modeOk = m => Auth.user().role != 'rep' || m == 'pack' || Auth.can(m == 'whole' ? 'sa.whole' : 'sa.unit');
 
 /* --- شاشة معاملات العملاء (اليوم / الشهر / فترة) + طباعة وPDF وواتساب --- */
@@ -653,7 +654,7 @@ const CT = {
     screen('فواتير ' + esc(c.name) + ' — ' + CT.lbl(), CT.bar(cid)
       + ui.stats([['عدد الفواتير', a.length], ['اشترى بـ', money(S_(v => +v.total))], ['المدفوع', money(S_(LG.paid)), null, 'pd'], ['المتبقي (الفترة)', money(S_(LG.rem)), null, 'db'], ['إجمالي مديونيته', money(LG.sum(cid).r), () => LG.cust(cid), 'db']])
       + `<p>${bt('طباعة / PDF / واتساب', `CT.out(${cid})`)}${bt('سجل العميل', `LG.cust(${cid})`, 'g')}${bt('كل العملاء', 'CT.open()', 'g')}</p>`
-      + ui.table(['الفاتورة', 'الوقت', 'المنفذ', 'الإجمالي', 'المدفوع', 'المتبقي', 'الحالة', ''], a.map(v => [v.code, dt(v.created_at), v.emp_name, money(v.total), hp(LG.paid(v)), hd(LG.rem(v)), LG.st(v), { h: bt('طباعة / واتساب', `LG.pr(${v.id})`, 'g') }])));
+      + ui.table(['الفاتورة', 'الوقت', 'الأصناف المشتراة', 'المنفذ', 'الإجمالي', 'المدفوع', 'المتبقي', 'الحالة', ''], a.map(v => [v.code, dt(v.created_at), itx(v), v.emp_name, money(v.total), hp(LG.paid(v)), hd(LG.rem(v)), LG.st(v), { h: bt('طباعة / واتساب', `LG.pr(${v.id})`, 'g') }])));
   },
   out(cid) {
     CT.cid = cid;
