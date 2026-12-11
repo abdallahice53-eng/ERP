@@ -631,7 +631,8 @@ const modeOk = m => Auth.user().role != 'rep' || m == 'pack' || Auth.can(m == 'w
 
 /* --- شاشة معاملات العملاء (اليوم / الشهر / فترة) + طباعة وPDF وواتساب --- */
 const CT = {
-  f: '', t: '',
+  f: '', t: '', more: false,
+  tog() { CT.more = !CT.more; return CT.open(); },
   today() { CT.f = CT.t = tod(); return CT.open(); },
   set(cid, k) { if (k == 0) CT.f = CT.t = tod(); else if (k == 1) { CT.f = tod().slice(0, 8) + '01'; CT.t = tod(); } else CT.f = CT.t = ''; return cid ? CT.cust(cid) : CT.open(); },
   apply(cid) { CT.f = $('ct_f').value; CT.t = $('ct_t').value; return cid ? CT.cust(cid) : CT.open(); },
@@ -645,8 +646,8 @@ const CT = {
     const S_ = k => rows.reduce((a, x) => a + x[k], 0);
     screen('معاملات العملاء — ' + CT.lbl(), CT.bar(0)
       + ui.stats([['عدد الفواتير', inv.length], ['عدد العملاء', rows.length], ['إجمالي المبيعات', money(S_('t'))], ['المدفوع', money(S_('p')), null, 'pd'], ['المتبقي من فواتير الفترة', money(S_('r')), () => LG.debts(1), 'db'], ['إجمالي مديونيات هؤلاء العملاء', money(S_('all')), null, 'db']])
-      + `<p>${bt('تحميل كل فواتير الفترة PDF', 'CT.allPdf()', 'g')}</p>` + ui.find('ctt') + '<div id=ctt>'
-      + ui.table(['العميل', 'الفواتير', 'اشترى بـ', 'المدفوع', 'المتبقي (الفترة)', 'إجمالي مديونيته', ''], rows.map(x => [x.c.name + ' (' + x.c.code + ')', x.n, money(x.t), hp(x.p), hd(x.r), hd(x.all), { h: bt('فواتيره', `CT.cust(${x.c.id})`) + bt('السجل', `LG.cust(${x.c.id})`, 'g') }])) + '</div>');
+      + `<p>${bt(CT.more ? 'إخفاء التفاصيل' : 'إظهار التفاصيل', 'CT.tog()')}${bt('تحميل كل فواتير الفترة PDF', 'CT.allPdf()', 'g')}</p>` + ui.find('ctt') + '<div id=ctt>'
+      + ui.table(['العميل', ...(CT.more ? ['الفواتير', 'اشترى بـ', 'المدفوع'] : []), 'المتبقي (الفترة)', ...(CT.more ? ['إجمالي مديونيته'] : []), ''], rows.map(x => [x.c.name + ' (' + x.c.code + ')', ...(CT.more ? [x.n, money(x.t), hp(x.p)] : []), hd(x.r), ...(CT.more ? [hd(x.all)] : []), { h: bt('فواتيره', `CT.cust(${x.c.id})`) + bt('السجل', `LG.cust(${x.c.id})`, 'g') }])) + '</div>');
   },
   async cust(cid) {
     SCR = () => CT.cust(cid); await LG.load();
