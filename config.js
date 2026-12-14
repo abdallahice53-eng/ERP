@@ -309,6 +309,8 @@ const swh = i => i.sell_whole || spk(i);
 /* --- حسابات العملاء: الدفع الجزئي والمتبقي وكشف العميل (مشتركة بين المبيعات وموردي المبيعات) --- */
 const LG = {
   d: { inv: [], pay: [], cus: [], tr: [], ret: [] },
+  more: false,
+  tog(f) { LG.more = !LG.more; return LG.debts(f); },
   isRep: () => Auth.user().role == 'rep',
   async load() {
     const u = Auth.user();
@@ -327,10 +329,10 @@ const LG = {
     const rows = LG.d.cus.map(c => ({ c, ...LG.sum(c.id) })).filter(x => f ? x.r > 0 : (LG.isRep() && !Auth.can('sa.allcus') ? (x.n || x.c.emp_id == Auth.user().id) : true));
     LG.last = rows; const sm = k => money(rows.reduce((a, x) => a + x[k], 0));
     screen(f ? 'العملاء المتبقي عليهم' : 'كل العملاء والمتبقي عليهم',
-      `<p>${bt('المتبقي عليهم فقط', 'LG.debts(1)', f ? '' : 'g')}${bt('كل العملاء', 'LG.debts(0)', f ? 'g' : '')}${bt('تصدير Excel', 'LG.xl()', 'g')}</p>`
+      `<p>${bt('المتبقي عليهم فقط', 'LG.debts(1)', f ? '' : 'g')}${bt('كل العملاء', 'LG.debts(0)', f ? 'g' : '')}${bt(LG.more ? 'إخفاء التفاصيل' : 'إظهار التفاصيل', `LG.tog(${f})`)}${bt('تصدير Excel', 'LG.xl()', 'g')}</p>`
       + ui.stats([['عدد العملاء', rows.length], ['إجمالي المشتريات', sm('t')], ['إجمالي المدفوع', sm('p'), null, 'pd'], ['إجمالي المتبقي', sm('r'), null, 'db']])
-      + ui.find('lgt') + '<div id=lgt>' + ui.table(['الكود', 'الاسم', 'الهاتف', 'الفواتير', 'إجمالي المشتريات', 'المدفوع', 'المتبقي', ''],
-        rows.map(x => [x.c.code, x.c.name, x.c.phone, x.n, money(x.t), hp(x.p), hd(x.r), { h: bt('السجل', `LG.cust(${x.c.id})`, 'g') + (x.r > 0 && Auth.can('sa.add') ? bt('تحصيل', `LG.pay(${x.c.id})`) : '') + (Auth.can('sa.add') ? bt('مستحق', `LG.due(${x.c.id})`, 'g') : '') + (x.r > 0 ? bt('واتساب', `LG.waDebt(${x.c.id})`, 'g') : '') }])) + '</div>');
+      + ui.find('lgt') + '<div id=lgt>' + ui.table(['العميل', ...(LG.more ? ['الهاتف', 'الفواتير', 'إجمالي المشتريات', 'المدفوع'] : []), 'المتبقي', ''],
+        rows.map(x => [x.c.name + ' (' + x.c.code + ')', ...(LG.more ? [x.c.phone, x.n, money(x.t), hp(x.p)] : []), hd(x.r), { h: bt('السجل', `LG.cust(${x.c.id})`, 'g') + (x.r > 0 && Auth.can('sa.add') ? bt('تحصيل', `LG.pay(${x.c.id})`) : '') + (Auth.can('sa.add') ? bt('مستحق', `LG.due(${x.c.id})`, 'g') : '') + (x.r > 0 ? bt('واتساب', `LG.waDebt(${x.c.id})`, 'g') : '') }])) + '</div>');
   },
   xl() { exportCSV('customers-balances', [['الكود', 'الاسم', 'الهاتف', 'الفواتير', 'إجمالي المشتريات', 'المدفوع', 'المتبقي'], ...(LG.last || []).map(x => [x.c.code, x.c.name, x.c.phone, x.n, x.t, x.p, x.r])]); },
   async cust(id) {
