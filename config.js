@@ -74,6 +74,10 @@ const Auth = {
     if (!r.length) throw Error('الكود أو كلمة المرور غير صحيحة');
     sessionStorage.u = JSON.stringify(r[0]); return r[0];
   },
+  async loginH(c, h) {
+    const q = `&code=eq.${encodeURIComponent(c)}&pass_hash=eq.${encodeURIComponent(h)}&active=eq.true`; let r; try { r = await db.list('employees', '?select=id,code,name,role,perms,denied' + q); } catch (e) { r = await db.list('employees', '?select=id,code,name,role,perms' + q); }
+    if (!r.length) throw Error('بيانات الدخول غير صحيحة'); sessionStorage.u = JSON.stringify(r[0]); return r[0];
+  },
   logout() { sessionStorage.removeItem('u'); location = 'login.html'; },
   can(p) { const u = Auth.user(); if (!u) return false; if (u.role == 'admin') return true; const q = effP(u); return p == 'rp.any' ? (q.includes('rp.view') || q.includes('rp.self')) : p == 'ap.any' ? (q.includes('ac.approve') || q.includes('rp.approve')) : q.includes(p); }
 };
